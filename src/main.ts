@@ -12,6 +12,7 @@ import { Birds } from './world/birds';
 import { Tumbleweeds } from './world/tumbleweeds';
 import { Devils } from './fx/devils';
 import { GameAudio } from './audio';
+import { Touch } from './touch';
 import { Pipeline } from './render';
 import { Vehicle } from './car/vehicle';
 import { Tracks } from './fx/tracks';
@@ -36,35 +37,44 @@ const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweed
 const audio = new GameAudio(); lap('sound');
 
 const view = { focus: new THREE.Vector3(8, 0, 34), yaw: 0.62, pitch: 0.86, dist: 42 };
-let drag = false;
-const dom = renderer.domElement;
-dom.addEventListener('pointerdown', (e) => { drag = true; dom.setPointerCapture(e.pointerId); });
-dom.addEventListener('pointerup', () => { drag = false; });
-dom.addEventListener('pointermove', (e) => { if (!drag) return; view.yaw -= e.movementX * 0.005; view.pitch = THREE.MathUtils.clamp(view.pitch + e.movementY * 0.004, 0.2, 1.45); });
-dom.addEventListener('wheel', (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.001), 14, 110); }, { passive: false });
+const dom = renderer.domElement; dom.style.touchAction = 'none';
+// One finger (or the mouse) turns the camera; two fingers pinch to zoom.
+const fingers = new Map<number, { x: number; y: number }>();
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); }, zoom = (k: number) => { view.dist = THREE.MathUtils.clamp(view.dist * k, 14, 110); };
+dom.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); dom.setPointerCapture(e.pointerId); });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) dom.addEventListener(n, (e) => fingers.delete(e.pointerId));
+dom.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y, was = fingers.size === 2 ? spread() : 0; f.x = e.clientX; f.y = e.clientY;
+  if (was) zoom(was / spread()); else if (fingers.size === 1) { view.yaw -= dx * 0.005; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, 0.2, 1.45); }
+});
+dom.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'KeyT') wind.storm(car.pos); if (e.code === 'KeyR') car.reset(e.shiftKey); if (e.code === 'KeyP') stats.style.display = stats.style.display === 'block' ? 'none' : 'block'; }); addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 // Browsers only allow sound after the player does something, so it starts on the first key or click.
 const quiet = () => { try { return localStorage.getItem('desert-drive-muted') === '1'; } catch { return false; } }; audio.muted = quiet();
 const wake = () => { if (!audio.ctx) audio.start(new AudioContext({ latencyHint: 'interactive' })); if (!document.hidden) void (audio.ctx as AudioContext).resume(); };
-addEventListener('keydown', wake); addEventListener('pointerdown', wake);
+addEventListener('keydown', wake); addEventListener('pointerup', wake); addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') wake(); }); // phones allow it only as a finger lifts
 addEventListener('visibilitychange', () => { const c = audio.ctx as AudioContext | null; if (c) void (document.hidden ? c.suspend() : c.resume()); });
-addEventListener('keydown', (e) => { if (e.code !== 'KeyM' || e.repeat) return; audio.setMuted(!audio.muted); showSound(); try { localStorage.setItem('desert-drive-muted', audio.muted ? '1' : '0'); } catch { /* private browsing */ } });
+const mute = () => { audio.setMuted(!audio.muted); showSound(); try { localStorage.setItem('desert-drive-muted', audio.muted ? '1' : '0'); } catch { /* private browsing */ } return audio.muted; };
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) mute(); });
 
-const resize = () => { pipe.setSize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5)); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+let sharp = 1, tall = 1; // sharp: picture detail, lowered on phones that struggle. tall: step back on upright screens so the road ahead fits.
+const resize = () => { pipe.setSize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5) * sharp); camera.aspect = innerWidth / innerHeight; tall = THREE.MathUtils.clamp(Math.pow(camera.aspect, -0.6), 1, 1.6); camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
 const hud = document.getElementById('hud')!, stats = document.getElementById('stats')!;
-hud.innerHTML = '<b>0</b> km/h<br>WASD or arrows to drive · Space handbrake · R reset · T sandstorm · <span id="snd"></span> · drag to turn the camera · scroll to zoom<br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, repainted</span>';
-const snd = document.getElementById('snd')!, showSound = () => { snd.textContent = audio.muted ? 'M sound on' : 'M mute'; }; showSound();
+hud.innerHTML = '<b>0</b> km/h<br><span class="keys">WASD or arrows to drive · Space handbrake · R reset · T sandstorm · <span id="snd"></span> · drag to turn the camera · scroll to zoom</span><span class="thumbs">Left thumb steers · drag the view to look around · pinch to zoom</span><br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, repainted</span>';
+let touch: Touch | null = null;
+const snd = document.getElementById('snd')!, showSound = () => { snd.textContent = audio.muted ? 'M sound on' : 'M mute'; touch?.showSound(audio.muted); }; showSound();
+touch = new Touch({ reset: () => car.reset(), storm: () => wind.storm(car.pos), mute }, audio.muted); const thumbs = touch;
 const num = hud.querySelector('b')!, input = { throttle: 0, steer: 0, brake: false }, target = new THREE.Vector3();
 const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
 view.focus.copy(car.pos);
 let frames = 0, clock = 0, last = performance.now();
 function step(dt: number) {
   shared.uTime.value += dt;
-  input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); input.brake = !!on('Space');
+  input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || thumbs.throttle; input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || thumbs.steer; input.brake = !!on('Space') || thumbs.brake;
   camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
   devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input);
   weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust);
@@ -74,15 +84,17 @@ function step(dt: number) {
   view.focus.x = THREE.MathUtils.damp(view.focus.x, target.x, 3.2, dt); view.focus.z = THREE.MathUtils.damp(view.focus.z, target.z, 3.2, dt); view.focus.y = THREE.MathUtils.damp(view.focus.y, target.y, 2, dt);
   audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, view.yaw);
   num.textContent = String(Math.round(Math.abs(car.speed) * 3.6));
-  const c = Math.cos(view.pitch) * view.dist;
-  camera.position.set(view.focus.x - Math.sin(view.yaw) * c, view.focus.y + Math.sin(view.pitch) * view.dist, view.focus.z - Math.cos(view.yaw) * c);
+  const far = view.dist * tall, c = Math.cos(view.pitch) * far;
+  camera.position.set(view.focus.x - Math.sin(view.yaw) * c, view.focus.y + Math.sin(view.pitch) * far, view.focus.z - Math.cos(view.yaw) * c);
   camera.lookAt(view.focus);
-  sky.follow(view.focus, view.dist * 1.05);
+  sky.follow(view.focus, far * 1.05);
   renderer.info.reset(); pipe.render(scene, camera);
 }
 // Build every shader now, including the ones not on screen yet, so the first storm does not cause a hitch.
 const t0 = performance.now(); renderer.setRenderTarget(pipe.rt); renderer.compile(scene, camera); step(0);
 wind.mesh.visible = true; pipe.render(scene, camera); console.info(`first frame ${(performance.now() - t0).toFixed(0)} ms, total ${performance.now().toFixed(0)} ms (${mark.join(', ')})`);
-renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); frames++; clock += dt; if (clock > 0.5) { stats.textContent = `${Math.round(frames / clock)} fps · ${renderer.info.render.calls} draws`; frames = clock = 0; } });
+let slow = 0, seen = 0; // on touch devices, trade a little sharpness for smoothness when frames run long
+const adapt = (ms: number) => { if (!thumbs.active || ms > 250) return; seen++; slow += ms; if (seen < 60) return; if (slow / seen > 24 && sharp > 0.5) { sharp = Math.max(0.5, sharp * 0.84); resize(); } seen = slow = 0; };
+renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); adapt(now - last); last = now; step(dt); frames++; clock += dt; if (clock > 0.5) { stats.textContent = `${Math.round(frames / clock)} fps · ${renderer.info.render.calls} draws`; frames = clock = 0; } });
 document.getElementById('load')!.style.opacity = '0';
-Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, devils, audio } });
+Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, devils, audio, thumbs, input } });

@@ -7,6 +7,7 @@ A browser driving game: a 4x4 on a procedurally built desert coast, seen from a 
     npm run build    # type-check and production build
 
 **Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, M mute, drag to turn the camera, scroll to zoom, P frame rate.
+On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinch to zoom.
 
 ## Where things are
 
@@ -22,6 +23,7 @@ A browser driving game: a 4x4 on a procedurally built desert coast, seen from a 
 | `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |
 | `src/world/birds.ts`, `tumbleweeds.ts` | Gulls, kites and tumbleweeds |
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
+| `src/touch.ts` | On-screen steering, pedals and buttons for phones and tablets |
 | `src/audio.ts` | Every sound, synthesised: engine, tyres, surf, wind, fire, gulls |
 | `src/engine.ts` | The simulated six-cylinder engine sound |
 | `src/fx/` | Tyre tracks, sand/water spray, dust devils |
