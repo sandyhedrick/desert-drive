@@ -1,0 +1,124 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { Solid } from '../world/camp';
+import * as THREE from 'three';
+import type { Scatter } from '../world/scatter';
+import { shoreZ, waterDepth } from '../world/surf';
+import { field, groundAt, SIZE, X0, Z0 } from '../world/terrain';
+import { buildCar, WHEEL } from './model';
+
+export interface Input { throttle: number; steer: number; brake: boolean }
+export interface WheelState { contact: boolean; pos: THREE.Vector3; vel: THREE.Vector3; side: number; spin: number; load: number; water: number; wet: number }
+
+const STEP = 1 / 60, MASS = 1450;
+const clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
+
+export class Vehicle {
+  group = new THREE.Group(); wheels: WheelState[] = [];
+  pos = new THREE.Vector3(); vel = new THREE.Vector3(); quat = new THREE.Quaternion(); speed = 0; /** push of the air on the body, m/s2 */ air = new THREE.Vector3(); forward = new THREE.Vector3(0, 0, 1);
+  private world: RAPIER.World; private body: RAPIER.RigidBody; private ctl: RAPIER.DynamicRayCastVehicleController;
+  private vis: THREE.Object3D[]; private acc = 0; private steer = 0; private throttle = 0; private rot = [0, 0, 0, 0]; private flipped = 0;
+  private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); private susp = [0.3, 0.3, 0.3, 0.3];
+
+  static async create(scatter: Scatter, solids: Solid[], x: number, z: number, yaw: number) { const [look] = await Promise.all([buildCar(), RAPIER.init()]); return new Vehicle(look, scatter, solids, x, z, yaw); }
+
+  private constructor(look: Awaited<ReturnType<typeof buildCar>>, scatter: Scatter, solids: Solid[], private sx: number, private sz: number, private syaw: number) {
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.world.timestep = STEP;
+    // Rapier wants heights column by column: rows run along z, columns along x.
+    const n = SIZE + 1, h = new Float32Array(n * n);
+    for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) h[c * n + r] = field[r * n + c];
+    this.world.createCollider(RAPIER.ColliderDesc.heightfield(SIZE, SIZE, h, { x: SIZE, y: 1, z: SIZE }).setTranslation(X0 + SIZE / 2, 0, Z0 + SIZE / 2).setFriction(0.7));
+    for (const r of scatter.rocks) {
+      const g = scatter.rockGeos[r.variant].attributes.position.array, p = new Float32Array(g.length);
+      for (let i = 0; i < g.length; i += 3) { p[i] = g[i] * r.scale.x; p[i + 1] = g[i + 1] * r.scale.y; p[i + 2] = g[i + 2] * r.scale.z; }
+      const d = RAPIER.ColliderDesc.convexHull(p); if (!d) continue;
+      this.world.createCollider(d.setTranslation(r.x, r.y, r.z).setRotation({ x: 0, y: Math.sin(r.yaw / 2), z: 0, w: Math.cos(r.yaw / 2) }).setFriction(0.6));
+    }
+    for (const p of scatter.palms) this.world.createCollider(RAPIER.ColliderDesc.cylinder(3, 0.27).setTranslation(p.x, p.y + 2.5, p.z));
+
+    for (const s of solids) this.world.createCollider((s.r ? RAPIER.ColliderDesc.cylinder(s.hy, s.r) : RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz)).setTranslation(s.x, s.y, s.z).setRotation({ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }).setFriction(0.5));
+
+    this.body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setLinearDamping(0.02).setAngularDamping(0.9).setCcdEnabled(true));
+    // Mass sits low, as in a real 4x4 with its engine and axles, so it leans but does not trip over.
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.90, 0.32, 2.06).setTranslation(0, 0.24, 0).setFriction(0.35)
+      .setMassProperties(MASS, { x: 0, y: -0.42, z: 0.15 }, { x: 2500, y: 2700, z: 950 }, { x: 0, y: 0, z: 0, w: 1 }), this.body);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.70, 0.34, 1.22).setTranslation(0, 0.9, -0.62).setFriction(0.35).setDensity(0), this.body);
+
+    this.ctl = this.world.createVehicleController(this.body); this.ctl.indexUpAxis = 1; this.ctl.setIndexForwardAxis = 2;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2, s = i % 2 ? -1 : 1;
+      this.ctl.addWheel({ x: s * WHEEL.x, y: WHEEL.y + 0.32, z: front ? WHEEL.front : WHEEL.rear }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.42, WHEEL.radius);
+      this.ctl.setWheelSuspensionStiffness(i, 30); this.ctl.setWheelSuspensionCompression(i, 4.2); this.ctl.setWheelSuspensionRelaxation(i, 5.0);
+      this.ctl.setWheelMaxSuspensionTravel(i, 0.32); this.ctl.setWheelMaxSuspensionForce(i, 45000);
+      this.wheels.push({ contact: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), side: 0, spin: 0, load: 0, water: 0, wet: 0 });
+    }
+    this.vis = look.wheels; this.group.add(look.car, ...look.wheels);
+    this.reset(true);
+  }
+
+  reset(home = false) {
+    const x = home ? this.sx : clamp(this.pos.x, X0 + 15, X0 + SIZE - 15), z = home ? this.sz : Math.min(this.pos.z, shoreZ(this.pos.x) - 3);
+    const yaw = home ? this.syaw : Math.atan2(this.forward.x, this.forward.z);
+    this.body.setTranslation({ x, y: groundAt(x, z) + 1.1, z }, true); this.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true); this.steer = 0; this.throttle = 0; this.flipped = 0;
+    this.p0.set(x, groundAt(x, z) + 1.1, z); this.q0.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+  }
+
+  private tick(inp: Input) {
+    const c = this.ctl, b = this.body, fwd = this.forward, v = this.vel;
+    const t = b.translation(), q = b.rotation(); this.p0.set(t.x, t.y, t.z); this.q0.set(q.x, q.y, q.z, q.w);
+    fwd.set(0, 0, 1).applyQuaternion(this.q0); v.copy(b.linvel() as THREE.Vector3); const sp = v.dot(fwd), abs = Math.abs(sp);
+    this.speed = sp;
+    this.steer = damp(this.steer, inp.steer * (0.56 / (1 + abs * 0.065)), inp.steer ? 5.5 : 8, STEP);
+    this.throttle = damp(this.throttle, inp.throttle, 6, STEP);
+    const braking = inp.throttle !== 0 && Math.sign(inp.throttle) !== Math.sign(sp) && abs > 1.2;
+    const limit = this.throttle > 0 ? 27 : 9, push = braking ? 0 : this.throttle * 11500 * Math.max(0, 1 - (sp * Math.sign(this.throttle) / limit) ** 2);
+    const sunk = Math.max(...this.wheels.map((w) => w.water)), flood = 1 - 0.6 * THREE.MathUtils.smoothstep(sunk, 0.45, 1.3); // the engine labours in deep water
+    let contacts = 0, deepest = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i], front = i < 2, hand = inp.brake && !front;
+      const grip = THREE.MathUtils.lerp(1.02, 1.45, w.wet) * (w.water > 0.12 ? 0.75 : 1) * (front ? 1.06 : 1);
+      c.setWheelFrictionSlip(i, hand ? grip * 0.5 : grip); c.setWheelSideFrictionStiffness(i, hand ? 0.35 : 0.85);
+      c.setWheelSteering(i, front ? this.steer : 0);
+      c.setWheelEngineForce(i, push * flood * (front ? 0.22 : 0.28));
+      c.setWheelBrake(i, (braking ? 75 : inp.throttle === 0 ? 5 : 0) + (hand ? 95 : 0));
+      if (w.contact) contacts++; deepest = Math.max(deepest, w.water);
+    }
+    b.resetForces(true); b.resetTorques(true);
+    // Soft sand and water both steal speed.
+    let drag = contacts * 24 * (1 - this.wheels[2].wet * 0.6) + 0.9 * abs; if (deepest > 0.05) drag += Math.min(deepest, 1.3) * (500 + 620 * abs);
+    const h = Math.hypot(v.x, v.z); if (h > 0.05) b.addForce({ x: -v.x / h * drag * Math.min(h, 1) * 1.0 - v.x * drag * 0.12, y: 0, z: -v.z / h * drag * Math.min(h, 1) - v.z * drag * 0.12 }, true);
+    b.addForce({ x: this.air.x * MASS, y: 0, z: this.air.z * MASS }, true);
+    if (deepest > 0.8) { const k = Math.min(1, deepest - 0.8); b.addForce({ x: 0, y: 9000 * k - v.y * 1500 * k, z: -9000 * k }, true); }
+    // The edges of the map push back gently.
+    const ex = Math.max(0, Math.abs(t.x) - 296), ez = Math.max(0, Z0 + 24 - t.z); if (ex || ez) b.addForce({ x: -Math.sign(t.x) * ex * 2600, y: 0, z: ez * 2600 }, true);
+    c.updateVehicle(STEP); this.world.step();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q0).y; this.flipped = up < 0.3 && v.length() < 2 ? this.flipped + STEP : 0; if (this.flipped > 1.6 || t.y < -30) this.reset();
+
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.q0), av = b.angvel();
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i], cp = c.wheelContactPoint(i); w.contact = c.wheelIsInContact(i) && !!cp;
+      this.susp[i] = c.wheelSuspensionLength(i) ?? 0.42;
+      if (cp) {
+        w.pos.set(cp.x, cp.y, cp.z);
+        w.vel.set(v.x + av.y * (cp.z - t.z), 0, v.z - av.y * (cp.x - t.x));
+        w.side = Math.abs(w.vel.dot(right)) * (i < 2 ? 0.6 : 1); w.load = c.wheelSuspensionForce(i) ?? 0;
+        const s = cp.z - shoreZ(cp.x); w.water = waterDepth(cp.x, cp.z, groundAt(cp.x, cp.z)); w.wet = THREE.MathUtils.smoothstep(s, -11, -6);
+      }
+      // Wheels spin up on loose sand under power, and lock under the handbrake.
+      const slip = w.contact ? Math.abs(this.throttle) * Math.max(0, 1 - abs / 15) * (1 - 0.6 * w.wet) : Math.abs(this.throttle) * 1.5;
+      w.spin = braking || (inp.brake && i > 1) ? abs * 0.35 : slip * 7;
+      const roll = inp.brake && i > 1 ? 0 : sp + slip * 7 * Math.sign(this.throttle); this.rot[i] += (roll / WHEEL.radius) * STEP;
+    }
+  }
+
+  update(dt: number, inp: Input) {
+    this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= STEP) { this.tick(inp); this.acc -= STEP; }
+    const a = this.acc / STEP, t = this.body.translation(), q = this.body.rotation();
+    this.pos.set(t.x, t.y, t.z).lerp(this.p0, 1 - a); this.quat.set(q.x, q.y, q.z, q.w).slerp(this.q0, 1 - a);
+    this.group.position.copy(this.pos); this.group.quaternion.copy(this.quat);
+    for (let i = 0; i < 4; i++) {
+      const m = this.vis[i], s = i % 2 ? -1 : 1; m.position.set(s * WHEEL.x, damp(m.position.y, WHEEL.y + 0.32 - this.susp[i], 30, dt), i < 2 ? WHEEL.front : WHEEL.rear);
+      m.rotation.set(this.rot[i], i < 2 ? this.steer : 0, 0);
+    }
+  }
+}

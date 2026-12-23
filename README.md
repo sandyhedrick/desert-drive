@@ -1,0 +1,38 @@
+# Desert Drive
+
+A browser driving game: a 4x4 on a procedurally built desert coast, seen from a high angle.
+
+    npm install
+    npm run dev      # http://localhost:5199
+    npm run build    # type-check and production build
+
+**Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, M mute, drag to turn the camera, scroll to zoom, P frame rate.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `src/world/terrain.ts` | Dune and beach heights, sand shader (ripples, damp sand, tracks, underwater colour) |
+| `src/world/surf.ts` | The wave model, in GLSL for drawing and in TypeScript for the car. Change both together |
+| `src/world/ocean.ts` | Water surface and foam |
+| `src/world/scatter.ts` | Rocks, grass, shrubs, palms |
+| `src/world/shared.ts` | Sun, haze and shared shader inputs |
+| `src/car/vehicle.ts` | Physics and grip tuning |
+| `src/car/model.ts` | Loads the Patrol model, repaints it and adds dust |
+| `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |
+| `src/world/birds.ts`, `tumbleweeds.ts` | Gulls, kites and tumbleweeds |
+| `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
+| `src/audio.ts` | Every sound, synthesised: engine, tyres, surf, wind, fire, gulls |
+| `src/engine.ts` | The simulated six-cylinder engine sound |
+| `src/fx/` | Tyre tracks, sand/water spray, dust devils |
+
+## Credits
+
+Uses [three.js](https://github.com/mrdoob/three.js) (MIT) and [Rapier](https://github.com/dimforge/rapier) (Apache-2.0).
+[folio-2025](https://github.com/brunosimon/folio-2025) (MIT) was read as a reference for vehicle setup; no code or assets were copied.
+The car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates removed. Keep this credit, and the one in the game, wherever the game is shared.
+Everything else, geometry and textures, is generated in code.
+
+## Publishing
+
+Every push to `main` builds the game and publishes it through `.github/workflows/publish.yml` to https://sandyhedrick.github.io/desert-drive/
