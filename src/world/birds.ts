@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { shoreZ } from './surf';
 import { groundAt, WIND } from './terrain';
 
-const GULLS = 26, KITES = 4, N = GULLS + KITES, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
+/** `RESTING` gulls settle on the sand; the others stay in the air. */
+const RESTING = 6, GULLS = RESTING + 11, KITES = 4, N = GULLS + KITES, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 
 /** A gull about a metre across, facing +z. `wing` is the distance out along the wing, used by the shader to flap and fold it. */
 function birdGeometry() {
@@ -52,7 +53,7 @@ export class Birds {
     this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     this.pickSpot(car, 20);
     for (let i = 0; i < N; i++) {
-      const kite = i >= GULLS, rest = i < 15, b: Bird = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.random() * 6.28, bank: 0, pitch: 0, state: rest ? 'ground' : 'fly', timer: 0, phase: Math.random() * 6.28, flap: 0, fold: rest ? 1 : 0, ring: kite ? 13 + Math.random() * 9 : 9 + Math.random() * 15, high: kite ? 8 + Math.random() * 5 : 3.5 + Math.random() * 5, spin: Math.random() < 0.7 ? 1 : -1, spot: new THREE.Vector3(), kite, scale: kite ? 1.0 + Math.random() * 0.15 : 0.62 + Math.random() * 0.13 };
+      const kite = i >= GULLS, rest = i < RESTING, b: Bird = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.random() * 6.28, bank: 0, pitch: 0, state: rest ? 'ground' : 'fly', timer: 0, phase: Math.random() * 6.28, flap: 0, fold: rest ? 1 : 0, ring: kite ? 13 + Math.random() * 9 : 9 + Math.random() * 15, high: kite ? 8 + Math.random() * 5 : 3.5 + Math.random() * 5, spin: Math.random() < 0.7 ? 1 : -1, spot: new THREE.Vector3(), kite, scale: kite ? 1.0 + Math.random() * 0.15 : 0.62 + Math.random() * 0.13 };
       if (kite) b.spin = 1; this.seat(b);
       if (rest) b.p.copy(b.spot); else { const a = Math.random() * 6.28; b.p.set(car.x + Math.cos(a) * 26, groundAt(car.x, car.z) + b.high, car.z + Math.sin(a) * 26); b.v.set(-Math.sin(a) * 8, 0, Math.cos(a) * 8); }
       this.list.push(b); this.mesh.setColorAt(i, new THREE.Color().setRGB(...(kite ? [0.20, 0.125, 0.075] : [1, 1, 1]) as [number, number, number]));
@@ -92,7 +93,7 @@ export class Birds {
           const cx = (b.kite ? car.x + 10 * Math.sin(this.t * 0.05 + i) : this.centre.x + 22 * Math.sin(this.t * 0.07 + i * 0.9)), cz = (b.kite ? Math.min(car.z + 8 * Math.cos(this.t * 0.04 + i), shoreZ(car.x) - 45) : this.centre.z + 9 * Math.sin(this.t * 0.11 + i * 1.7));
           const a = Math.atan2(b.p.z - cz, b.p.x - cx) + b.spin * 0.75; const tx = cx + Math.cos(a) * b.ring, tz = cz + Math.sin(a) * b.ring, ty = Math.max(groundAt(b.p.x, b.p.z), 0) + b.high + 1.6 * Math.sin(this.t * 0.4 + i * 2.1);
           w.set(tx - b.p.x, 0, tz - b.p.z).normalize().multiplyScalar(cruise); climb = clamp((ty - b.p.y) * 0.6, -2, 3); w.y = climb;
-          b.timer -= dt; if (!b.kite && b.timer < 0) { if (i < 18 && beach > 0.6 && Math.hypot(this.flock.x - car.x, this.flock.z - car.z) > 20) { b.state = 'land'; this.seat(b); } else b.timer = 5; }
+          b.timer -= dt; if (!b.kite && b.timer < 0) { if (i < RESTING && beach > 0.6 && Math.hypot(this.flock.x - car.x, this.flock.z - car.z) > 20) { b.state = 'land'; this.seat(b); } else b.timer = 5; }
         }
         for (const o of this.list) if (o !== b && o.state !== 'ground') { const dx = b.p.x - o.p.x, dy = b.p.y - o.p.y, dz = b.p.z - o.p.z, q = dx * dx + dy * dy + dz * dz; if (q < 5 && q > 1e-4) { const k = (5 - q) * 0.5; w.x += dx * k; w.y += dy * k * 0.5; w.z += dz * k; } }
         const turn = b.state === 'land' ? 2.6 : b.kite ? 0.9 : 1.5, ox = b.v.x, oz = b.v.z; b.v.lerp(w, 1 - Math.exp(-turn * dt));
