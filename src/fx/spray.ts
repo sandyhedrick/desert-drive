@@ -14,6 +14,10 @@ const ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 /** A ring of particles sharing one draw call. Only the part written since the last frame is sent to the graphics card. */
 class Pool {
   geo = new THREE.InstancedBufferGeometry(); private a: Float32Array; private b: Float32Array; private c: Float32Array; private at: THREE.InstancedBufferAttribute[]; private head = 0; private fresh = 0;
+  private flats: THREE.InstancedBufferGeometry[] = [];
+  /** Use only part of the ring, for slower devices. */
+  limit(n: number) { this.max = n; this.head %= n; this.fresh = Math.min(this.fresh, n); this.geo.instanceCount = n; for (const g of this.flats) g.instanceCount = n; }
+  share(g: THREE.InstancedBufferGeometry) { this.flats.push(g); g.instanceCount = this.max; }
   constructor(private max: number) {
     const q = new THREE.PlaneGeometry(1, 1); this.geo.index = q.index; this.geo.setAttribute('position', q.attributes.position);
     this.a = new Float32Array(max * 4).fill(-1e4); this.b = new Float32Array(max * 4); this.c = new Float32Array(max * 4);
@@ -48,12 +52,14 @@ const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlen
 export class Spray {
   mesh = new THREE.Group(); private solid: Pool; private haze: Pool; private carry = new Float32Array(16); private air = [0, 0, 0, 0]; private px = { value: 0.001 }; private lit = { value: 1 };
 
-  /** `lean` is for phones: fewer particles and no dust shadow. */
-  constructor(private lean: boolean) {
-    this.solid = new Pool(lean ? 3000 : 7000); this.haze = new Pool(lean ? 260 : 620);
+  private amount = 1; private shadow!: THREE.Mesh;
+  /** How many particles, 0-1, and whether the dust throws a shadow. */
+  quality(amount: number, shadow: boolean) { this.amount = amount; this.shadow.visible = shadow; this.solid.limit(Math.round(7000 * amount)); this.haze.limit(Math.round(620 * amount)); }
+  constructor() {
+    this.solid = new Pool(7000); this.haze = new Pool(620);
     const add = (geo: THREE.BufferGeometry, order: number, vertexShader: string, fragmentShader: string, extra = {}) => {
       const { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir, uAmb, uCarInv, uHead, uTail } = shared, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir, uAmb, uCarInv, uHead, uTail, uPx: this.px, uLit: this.lit }, ...BLEND, vertexShader: MOVE + vertexShader, fragmentShader: TINT + fragmentShader, ...extra }));
-      m.frustumCulled = false; m.renderOrder = order; this.mesh.add(m);
+      m.frustumCulled = false; m.renderOrder = order; this.mesh.add(m); return m;
     };
 
     // Sand and water: grains drawn as short streaks along their path, torn sheets of sand, round drops and mist.
@@ -109,10 +115,9 @@ void main(){
   gl_FragColor=vec4(c*light*a,a);
 }`);
 
-    if (lean) return;
     // The dust's shadow, laid on the ground along the sun's direction.
-    const flat = new THREE.InstancedBufferGeometry(), g = new THREE.PlaneGeometry(1, 1, 4, 4); flat.index = g.index; flat.setAttribute('position', g.attributes.position); for (const n of ['pa', 'pb', 'pc']) flat.setAttribute(n, this.haze.geo.getAttribute(n)); flat.instanceCount = this.haze.geo.instanceCount;
-    add(flat, 4.5, /* glsl */ `
+    const flat = new THREE.InstancedBufferGeometry(), g = new THREE.PlaneGeometry(1, 1, 4, 4); flat.index = g.index; flat.setAttribute('position', g.attributes.position); for (const n of ['pa', 'pb', 'pc']) flat.setAttribute(n, this.haze.geo.getAttribute(n)); this.haze.share(flat);
+    this.shadow = add(flat, 4.5, /* glsl */ `
 varying vec2 u; varying vec2 vk; uniform vec3 uSunDir; ${GROW}
 void main(){
   float t=uTime-pa.w, life=pb.w; u=position.xy*2.0; vk=vec2(fract(pc.y),t/life); if(t<0.0||t>=life){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
@@ -130,7 +135,7 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
 
   /** Water thrown up where something breaks the surface. */
   splash(x: number, y: number, z: number, vx: number, vz: number, size: number) {
-    const now = shared.uTime.value, U = Math.random, few = this.lean ? 0.5 : 1;
+    const now = shared.uTime.value, U = Math.random, few = this.amount;
     for (let k = 0; k < 46 * size * few; k++) { const a = U() * 6.283, v = (0.4 + 1.9 * U()) * (0.5 + 0.5 * size); this.fly(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, now, vx * U() + Math.cos(a) * v, (1.0 + 3.0 * U()) * (0.45 + 0.55 * size), vz * U() + Math.sin(a) * v, 0.9, 0.035 + U() * 0.075, DROP, 0, 0); }
     for (let k = 0; k < 10 * size * few; k++) { const a = U() * 6.283, v = 0.9 * U(); this.fly(x, y + 0.1, z, now, vx * 0.6 + Math.cos(a) * v, 0.9 + 1.2 * U() * size, vz * 0.6 + Math.sin(a) * v, 0.8, 0.5 + 0.5 * U(), MIST, 0, 0); }
   }
@@ -144,7 +149,7 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
   update(dt: number, wheels: WheelState[], forward: THREE.Vector3, throttle: number, speed: number, camera: THREE.PerspectiveCamera, car: THREE.Object3D, height: number) {
     this.shade(car, dt); this.px.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / Math.max(height, 1);
     if (dt <= 0) return;
-    const R = () => Math.random() - 0.5, U = Math.random, now = shared.uTime.value, sp = Math.abs(speed), dir = Math.sign(throttle || speed || 1), few = this.lean ? 0.5 : 1;
+    const R = () => Math.random() - 0.5, U = Math.random, now = shared.uTime.value, sp = Math.abs(speed), dir = Math.sign(throttle || speed || 1), few = this.amount;
     const rx = -forward.z, rz = forward.x; // the car's right
     wheels.forEach((w, i) => {
       // Particles owed since last frame, kept as fractions so the flow does not depend on the frame rate.

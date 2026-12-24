@@ -10,13 +10,19 @@ export class Pipeline {
       uniforms: { t: { value: this.rt.texture }, uNight: shared.uNight }, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }',
       fragmentShader: /* glsl */ `varying vec2 v; uniform sampler2D t; uniform float uNight;
+#ifndef GLOW
+#define GLOW 16
+#endif
 vec3 fit(vec3 x){ vec3 a=x*(x+0.0245786)-0.000090537, b=x*(0.983729*x+0.4329510)+0.238081; return a/b; }
 void main(){
   vec3 c=texture2D(t,v).rgb; vec2 q=v-0.5;
   // A soft lens glow: a wide, sparse blur laid gently over the picture.
+#if GLOW>0
   vec3 g=vec3(0.0); vec2 px=vec2(1.0)/vec2(textureSize(t,0)); float j=fract(sin(dot(gl_FragCoord.xy,vec2(41.3,289.1)))*4375.5)*6.283;
-  for(int i=0;i<16;i++){ float r=sqrt((float(i)+0.5)/16.0)*34.0*px.y*float(textureSize(t,0).y)/1080.0, a=float(i)*2.39996+j; g+=min(texture2D(t,v+vec2(cos(a)*float(textureSize(t,0).y)/float(textureSize(t,0).x),sin(a))*r).rgb,vec3(3.0)); }
-  c=mix(c,g/16.0,0.11); c*=1.0-0.42*dot(q,q);
+  for(int i=0;i<GLOW;i++){ float r=sqrt((float(i)+0.5)/float(GLOW))*34.0*px.y*float(textureSize(t,0).y)/1080.0, a=float(i)*2.39996+j; g+=min(texture2D(t,v+vec2(cos(a)*float(textureSize(t,0).y)/float(textureSize(t,0).x),sin(a))*r).rgb,vec3(3.0)); }
+  c=mix(c,g/float(GLOW),0.11);
+#endif
+  c*=1.0-0.42*dot(q,q);
   // In moonlight the eye loses colour and leans to blue; anything lit by a lamp keeps its own.
   float L=dot(c,vec3(0.25,0.60,0.15)); c=mix(c,L*vec3(0.72,0.98,1.52),0.72*uNight*(1.0-smoothstep(0.10,0.34,max(c.r,c.g))));
   c=mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777)*c; c=fit(c);
@@ -30,6 +36,8 @@ void main(){
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.quad.frustumCulled = false;
   }
+  /** Smoothing of edges, and how finely the lens glow is worked out. */
+  quality(samples: number, glow: number) { if (this.rt.samples !== samples) { this.rt.samples = samples; this.rt.dispose(); } if (this.mat.defines?.GLOW !== glow) { this.mat.defines = { GLOW: glow }; this.mat.needsUpdate = true; } }
   setSize(w: number, h: number, dpr: number) { this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.rt.setSize(Math.round(w * dpr), Math.round(h * dpr)); }
   render(scene: THREE.Scene, camera: THREE.Camera) {
     this.renderer.setRenderTarget(this.rt); this.renderer.render(scene, camera);

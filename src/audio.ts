@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Vehicle } from './car/vehicle';
 import { createEngine } from './engine';
 import type { Birds } from './world/birds';
+import { Music } from './music';
 import { FIRE } from './world/camp';
 import { shoreZ, surfSound } from './world/surf';
 
@@ -33,25 +34,35 @@ const cry = (base: number, len: number) => buffer(len, (d) => {
   }
   level(d, 0.8);
 });
+/** A cricket: three quick pulses, a short pause, again. */
+const cricket = () => buffer(5.2, (d) => { let s = 0.05; while (s < 5) { for (let p = 0; p < 3; p++) { const a = Math.floor((s + p * 0.034) * RATE), L = Math.round(0.021 * RATE); for (let i = 0; i < L && a + i < d.length; i++) d[a + i] += Math.sin(Math.PI * i / L) * (Math.sin(6.2832 * 4350 * i / RATE) + 0.18 * Math.sin(6.2832 * 8700 * i / RATE)); } s += 0.46 + Math.random() * 0.2; } level(d, 0.8); });
+/** A body falling into water: a slap, then the water closing over it. */
+const plunge = () => buffer(0.95, (d) => { let l = 0, m = 0; for (let i = 0; i < d.length; i++) { const t = i / RATE, w = Math.random() * 2 - 1, k = 0.5 * Math.exp(-t / 0.10) + 0.10; l += (w - l) * k; m += (l - m) * 0.02; d[i] = (l - m) * (Math.min(1, t / 0.006) * Math.exp(-t / 0.09) + 0.55 * Math.min(1, t / 0.12) * Math.exp(-t / 0.26)); } level(d, 0.9); });
+/** A dolphin's breath. */
+const blow = () => buffer(0.5, (d) => { let l = 0, h = 0; for (let i = 0; i < d.length; i++) { const t = i / RATE, w = Math.random() * 2 - 1; l += (w - l) * 0.34; h += (l - h) * 0.07; d[i] = (l - h) * Math.min(1, t / 0.025) * Math.exp(-t / 0.13); } level(d, 0.8); });
+/** A kite: a thin whistle that falls and trembles. */
+const whistle = () => buffer(1.25, (d) => { let ph = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length, t = i / RATE; ph += (2850 - 900 * Math.pow(u, 0.7) + 130 * Math.sin(6.2832 * 11 * t) * Math.min(1, u * 3)) / RATE; d[i] = (Math.sin(6.2832 * ph) + 0.12 * Math.sin(12.5664 * ph)) * Math.min(1, u / 0.05) * Math.pow(1 - u, 0.8); } level(d, 0.7); });
 const thump = () => buffer(0.5, (d) => { let l = 0; for (let i = 0; i < d.length; i++) { const t = i / RATE; l += ((Math.random() * 2 - 1) - l) * 0.12; d[i] = Math.sin(6.2832 * (46 * t + 1.6 * (1 - Math.exp(-t / 0.03)))) * Math.exp(-t / 0.085) + l * 0.9 * Math.exp(-t / 0.05); } level(d, 0.95); });
 const clank = () => buffer(0.45, (d) => { const f = [214, 367, 548, 811, 1290]; for (let i = 0; i < d.length; i++) { const t = i / RATE; let v = (Math.random() * 2 - 1) * Math.exp(-t / 0.018); f.forEach((h, k) => { v += 0.5 * Math.sin(6.2832 * h * t + k) * Math.exp(-t / (0.09 - k * 0.013)); }); d[i] = v; } level(d, 0.9); });
 
+/** Quieter out in the bare dunes than by the grass behind the beach. */
+const near2 = (inland: number) => 1 - 0.85 * ss(inland, 70, 130);
 /** Overall gear ratios, chosen so changes fall at natural speeds for this car. */
 const GEARS = [15.5, 9.2, 6.2, 4.7], IDLE = 720;
 interface Voice { gain: AudioParam; tone: AudioParam; pan?: AudioParam }
 
 export class GameAudio {
-  private buf = { pink: noise(5.3, false), brown: noise(6.1, true), crackle: crackle(), cries: [cry(980, 0.42), cry(1090, 0.34), cry(900, 0.55)], thump: thump(), clank: clank() };
+  private buf = { pink: noise(5.3, false), brown: noise(6.1, true), crackle: crackle(), cries: [cry(980, 0.42), cry(1090, 0.34), cry(900, 0.55)], thump: thump(), clank: clank(), cricket: cricket(), plunge: plunge(), blow: blow(), whistle: whistle() }; music = new Music(); private ear = { x: 0, z: 0, yaw: 0 }; private breath = 0; private kiteCall = 8;
   ctx: BaseAudioContext | null = null; muted = false;
-  private out!: GainNode; private v!: Record<'sand' | 'skid' | 'splash' | 'wind' | 'grit' | 'rumble' | 'surfL' | 'surfR' | 'washL' | 'washR' | 'flame' | 'snap', Voice>; private motor: AudioWorkletNode | null = null; private motorGain!: GainNode; /** settles once the engine is running */ ready = Promise.resolve();
+  private out!: GainNode; private v!: Record<'sand' | 'skid' | 'splash' | 'wind' | 'grit' | 'rumble' | 'surfL' | 'surfR' | 'washL' | 'washR' | 'flame' | 'snap' | 'bugL' | 'bugR', Voice>; private motor: AudioWorkletNode | null = null; private motorGain!: GainNode; /** settles once the engine is running */ ready = Promise.resolve();
   private rpm = IDLE; private gear = 0; private shift = 0; private load = 0; private air = 0; private fall = 0; private cool = 0; private call = 2; private flying = -1; private old = new THREE.Vector3(); private oldP = new THREE.Vector3(); private last = new Map<AudioParam, number>();
 
   start(ctx: BaseAudioContext) {
     this.ctx = ctx; this.last.clear(); this.flying = -1;
     this.out = ctx.createGain(); this.out.gain.value = this.muted ? 0 : 0.9;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 12; lim.knee.value = 6; lim.attack.value = 0.004; lim.release.value = 0.18; this.out.connect(lim).connect(ctx.destination);
-    const loop = (b: AudioBuffer, type: BiquadFilterType, freq: number, q = 0.7, pan?: number) => {
-      const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0;
+    const loop = (b: AudioBuffer, type: BiquadFilterType, freq: number, q = 0.7, pan?: number, rate = 1) => {
+      const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0;
       const p = ctx.createStereoPanner(); p.pan.value = pan ?? 0; s.connect(f).connect(g).connect(p).connect(this.out); s.start(0, Math.random() * b.duration);
       return { gain: g.gain, tone: f.frequency, pan: p.pan } as Voice;
     };
@@ -59,7 +70,8 @@ export class GameAudio {
     this.motor = null; this.motorGain = ctx.createGain(); this.motorGain.gain.value = 0; this.motorGain.connect(this.out);
     this.ready = createEngine(ctx).then((n) => { if (this.ctx !== ctx) return; n.connect(this.motorGain); this.motor = n; }, (e) => console.warn('No engine sound:', e));
     this.v = { sand: loop(pink, 'bandpass', 500, 0.6), skid: loop(pink, 'bandpass', 1900, 0.8), splash: loop(pink, 'highpass', 900, 0.5), wind: loop(pink, 'bandpass', 380, 0.9), grit: loop(pink, 'bandpass', 4300, 0.6), rumble: loop(brown, 'lowpass', 160),
-      surfL: loop(brown, 'lowpass', 900, 0.4, -0.6), surfR: loop(brown, 'lowpass', 900, 0.4, 0.6), washL: loop(pink, 'bandpass', 2600, 0.35, -0.6), washR: loop(pink, 'bandpass', 2600, 0.35, 0.6), flame: loop(brown, 'lowpass', 260), snap: loop(this.buf.crackle, 'highpass', 350) };
+      surfL: loop(brown, 'lowpass', 900, 0.4, -0.6), surfR: loop(brown, 'lowpass', 900, 0.4, 0.6), washL: loop(pink, 'bandpass', 2600, 0.35, -0.6), washR: loop(pink, 'bandpass', 2600, 0.35, 0.6), flame: loop(brown, 'lowpass', 260), snap: loop(this.buf.crackle, 'highpass', 350), bugL: loop(this.buf.cricket, 'highpass', 1800, 0.7, -0.5), bugR: loop(this.buf.cricket, 'highpass', 1800, 0.7, 0.45, 0.93) };
+    this.music.start(ctx, this.out);
   }
   setMuted(m: boolean) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05); }
 
@@ -69,9 +81,15 @@ export class GameAudio {
     s.connect(g).connect(p).connect(this.out); s.start(c.currentTime + delay);
   }
 
+  /** Something broke the surface of the sea: a big splash for a leap, a breath for a dolphin rolling up. */
+  water(x: number, z: number, size: number) {
+    if (!this.ctx) return; const e = this.ear, dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), pan = (-dx * Math.cos(e.yaw) + dz * Math.sin(e.yaw)) / (12 + d), far = 1 / (1 + d / 26);
+    if (size > 0.3) this.hit(this.buf.plunge, 0.42 * Math.min(1.3, size) * far, 0.85 + Math.random() * 0.3, pan); else if (this.breath < 0) { this.breath = 0.9; this.hit(this.buf.blow, 0.24 * far, 0.85 + Math.random() * 0.3, pan); }
+  }
+
   /** `yaw` is the camera's, so that things on the right of the picture are heard on the right. */
-  update(dt: number, car: Vehicle, throttle: number, brake: boolean, gust: number, storm: number, birds: Birds, yaw: number) {
-    if (!this.ctx || dt <= 0) return;
+  update(dt: number, car: Vehicle, throttle: number, brake: boolean, gust: number, storm: number, birds: Birds, yaw: number, dark: number) {
+    if (!this.ctx || dt <= 0) return; this.ear.x = car.pos.x; this.ear.z = car.pos.z; this.ear.yaw = yaw; this.breath -= dt; this.music.update(dark);
     const v = this.v, rx = -Math.cos(yaw), rz = Math.sin(yaw), side = (x: number, z: number) => { const dx = x - car.pos.x, dz = z - car.pos.z; return clamp((dx * rx + dz * rz) / (12 + Math.hypot(dx, dz)), -0.85, 0.85); };
     const abs = Math.abs(car.speed); let down = 0, wet = 0, water = 0, slide = 0, spin = 0;
     car.wheels.forEach((w, i) => { if (w.contact) { down++; wet += w.wet / 4; water = Math.max(water, w.water); slide = Math.max(slide, w.side); } if (i > 1) spin = Math.max(spin, w.spin); });
@@ -110,9 +128,13 @@ export class GameAudio {
     // Campfire.
     const fd = Math.hypot(FIRE.x - car.pos.x, FIRE.z - car.pos.z), fg = 1 / (1 + Math.pow(fd / 9, 2.2)), fp = side(FIRE.x, FIRE.z); this.set(v.flame.gain, fg * 0.24); this.set(v.snap.gain, fg < 0.004 ? 0 : fg * 0.85); this.set(v.flame.pan!, fp); this.set(v.snap.pan!, fp);
 
+    // Crickets sing in the grass around the camp after dark, and fall silent when the car comes tearing past.
+    const bugs = 0.034 * dark * (1 - ss(gust, 0.8, 1)) * (0.18 + 0.82 / (1 + Math.pow(fd / 24, 2.4))) * near2(inland) * (1 - 0.6 * ss(abs, 4, 14)); this.set(v.bugL.gain, bugs, 0.5); this.set(v.bugR.gain, bugs * 0.7, 0.5);
+    this.kiteCall -= dt; if (this.kiteCall < 0) { this.kiteCall = 14 + Math.random() * 22; const k = birds.list.find((b) => b.kite && Math.random() < 0.5); if (k && dark < 0.3) this.hit(this.buf.whistle, 0.085 / (1 + k.p.distanceTo(car.pos) / 22), 0.92 + Math.random() * 0.14, side(k.p.x, k.p.z)); }
+
     // Gulls: a cry now and then, and an outburst when the flock is put up.
-    let up = 0, who = birds.list[0], best = 1e9; for (const b of birds.list) { if (b.kite) continue; if (b.state === 'fly') up++; const q = b.p.distanceToSquared(car.pos) * (0.4 + Math.random()); if (q < best) { best = q; who = b; } }
+    let up = 0, who = birds.list[0], best = 1e9; for (const b of birds.list) { if (b.kite || b.away === 1) continue; if (b.state === 'fly') up++; const q = b.p.distanceToSquared(car.pos) * (0.4 + Math.random()); if (q < best) { best = q; who = b; } }
     const gd = who.p.distanceTo(car.pos), say = (n: number, k: number) => { let t = 0; for (let i = 0; i < n; i++) { const b = this.buf.cries[Math.floor(Math.random() * 3)]; this.hit(b, (k * 0.15) / (1 + gd / 16), 0.88 + Math.random() * 0.26, side(who.p.x, who.p.z) + (Math.random() - 0.5) * 0.3, t); t += b.duration * (0.75 + Math.random() * 0.5); } };
-    this.call -= dt; if (this.flying >= 0 && up - this.flying >= 2) { say(3, 1.3); this.call = Math.min(this.call, 0.35 + Math.random() * 0.5); } else if (this.call < 0) { this.call = 5 + Math.random() * 11; if (gd < 75) say(2 + Math.floor(Math.random() * 4), 0.9); } this.flying = up;
+    this.call -= dt; if (this.flying >= 0 && up - this.flying >= 2) { say(3, 1.3); this.call = Math.min(this.call, 0.35 + Math.random() * 0.5); } else if (this.call < 0) { this.call = 5 + Math.random() * 11; if (gd < 75 && dark < 0.4) say(2 + Math.floor(Math.random() * 4), 0.9); } this.flying = up;
   }
 }

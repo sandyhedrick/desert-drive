@@ -40,7 +40,7 @@ if(abs(wing)>0.05){
 }`;
 
 type State = 'ground' | 'fly' | 'land';
-interface Bird { p: THREE.Vector3; v: THREE.Vector3; yaw: number; bank: number; pitch: number; state: State; timer: number; phase: number; flap: number; fold: number; ring: number; high: number; spin: number; spot: THREE.Vector3; kite: boolean; scale: number }
+interface Bird { p: THREE.Vector3; v: THREE.Vector3; yaw: number; bank: number; pitch: number; state: State; timer: number; phase: number; flap: number; fold: number; ring: number; high: number; spin: number; spot: THREE.Vector3; kite: boolean; scale: number; /** 1 while it is gone for the night */ away: number }
 
 export class Birds {
   mesh: THREE.InstancedMesh; list: Bird[] = []; private pose: THREE.InstancedBufferAttribute; private t = 0; private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private S = new THREE.Vector3(); private want = new THREE.Vector3();
@@ -53,7 +53,7 @@ export class Birds {
     this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     this.pickSpot(car, 20);
     for (let i = 0; i < N; i++) {
-      const kite = i >= GULLS, rest = i < RESTING, b: Bird = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.random() * 6.28, bank: 0, pitch: 0, state: rest ? 'ground' : 'fly', timer: 0, phase: Math.random() * 6.28, flap: 0, fold: rest ? 1 : 0, ring: kite ? 13 + Math.random() * 9 : 9 + Math.random() * 15, high: kite ? 8 + Math.random() * 5 : 3.5 + Math.random() * 5, spin: Math.random() < 0.7 ? 1 : -1, spot: new THREE.Vector3(), kite, scale: kite ? 1.0 + Math.random() * 0.15 : 0.62 + Math.random() * 0.13 };
+      const kite = i >= GULLS, rest = i < RESTING, b: Bird = { p: new THREE.Vector3(), v: new THREE.Vector3(), yaw: Math.random() * 6.28, bank: 0, pitch: 0, state: rest ? 'ground' : 'fly', timer: 0, phase: Math.random() * 6.28, flap: 0, fold: rest ? 1 : 0, ring: kite ? 13 + Math.random() * 9 : 9 + Math.random() * 15, high: kite ? 8 + Math.random() * 5 : 3.5 + Math.random() * 5, spin: Math.random() < 0.7 ? 1 : -1, spot: new THREE.Vector3(), kite, scale: kite ? 1.0 + Math.random() * 0.15 : 0.62 + Math.random() * 0.13, away: 0 };
       if (kite) b.spin = 1; this.seat(b);
       if (rest) b.p.copy(b.spot); else { const a = Math.random() * 6.28; b.p.set(car.x + Math.cos(a) * 26, groundAt(car.x, car.z) + b.high, car.z + Math.sin(a) * 26); b.v.set(-Math.sin(a) * 8, 0, Math.cos(a) * 8); }
       this.list.push(b); this.mesh.setColorAt(i, new THREE.Color().setRGB(...(kite ? [0.20, 0.125, 0.075] : [1, 1, 1]) as [number, number, number]));
@@ -63,7 +63,8 @@ export class Birds {
   private pickSpot(car: THREE.Vector3, away = 34 + Math.random() * 26) { const x = clamp(car.x + (Math.random() < 0.5 ? -1 : 1) * away, -285, 285); this.flock.set(x, 0, shoreZ(x) - 15); }
   private seat(b: Bird) { const x = this.flock.x + (Math.random() - 0.5) * 17, z = shoreZ(x) - 11.5 - Math.random() * 8; b.spot.set(x, groundAt(x, z) + 0.07, z); }
 
-  update(dt: number, car: THREE.Vector3, speed: number, gust: number) {
+  /** At dusk the six on the beach settle down to sleep; the rest fly off along the coast and come back at dawn. */
+  update(dt: number, car: THREE.Vector3, speed: number, gust: number, dark: number) {
     this.t += dt; if (dt <= 0) return;
     const inland = car.z - shoreZ(car.x), beach = clamp((inland + 150) / 90, 0, 1);
     // Gulls wheel over the surf near the car and stay behind when it heads deep into the desert.
@@ -72,13 +73,19 @@ export class Birds {
     const scare = this.list.some((b) => b.state === 'ground' && b.p.distanceToSquared(car) < (7 + Math.abs(speed) * 0.75) ** 2 && Math.abs(speed) > 1.2);
     if (scare) this.pickSpot(car);
     this.list.forEach((b, i) => {
+      const leave = i >= RESTING && dark > 0.3 + (0.6 * i) / N;
+      if (b.away === 1) {
+        if (leave) { this.mesh.setMatrixAt(i, this.M.compose(b.p, this.Q, this.S.setScalar(0))); return; }
+        const s = i % 2 ? 1 : -1; b.p.set(car.x + s * 85, 15 + (i % 4), shoreZ(car.x + s * 85) + 8); b.v.set(-s * 8, 0, 0); b.away = 0.99;
+      }
+      b.away = leave ? (Math.hypot(b.p.x - car.x, b.p.z - car.z) > 75 ? Math.min(1, b.away + dt * 0.8) : b.away) : Math.max(0, b.away - dt * 0.8);
       if (b.state === 'ground') {
         const d = Math.hypot(b.p.x - car.x, b.p.z - car.z);
         if ((d < 7 + Math.abs(speed) * 0.75 && Math.abs(speed) > 1.2) || d < 4 || (scare && Math.random() < dt * 5) || d > 125) { // panic spreads through the flock
           b.state = 'fly'; b.timer = 9 + Math.random() * 12; const k = Math.max(d, 0.5); b.v.set(((b.p.x - car.x) / k) * 5 + (Math.random() - 0.5) * 3, 4.2 + Math.random() * 1.6, ((b.p.z - car.z) / k) * 5 + (Math.random() - 0.5) * 3); b.flap = 1;
         } else { // face the wind; take a few steps now and then
-          b.timer -= dt; if (b.timer < 0) { b.timer = 1.5 + Math.random() * 5; b.yaw = Math.atan2(-WIND.x, -WIND.y) + (Math.random() - 0.5) * 1.5; }
-          if (b.timer < 0.5 && i % 3) { b.p.x += Math.sin(b.yaw) * 0.7 * dt; b.p.z += Math.cos(b.yaw) * 0.7 * dt; } b.p.y = groundAt(b.p.x, b.p.z) + 0.07;
+          b.timer -= dt; if (b.timer < 0) { b.timer = (1.5 + Math.random() * 5) * (1 + 5 * dark); b.yaw = Math.atan2(-WIND.x, -WIND.y) + (Math.random() - 0.5) * 1.5; }
+          if (b.timer < 0.5 && i % 3 && dark < 0.5) { b.p.x += Math.sin(b.yaw) * 0.7 * dt; b.p.z += Math.cos(b.yaw) * 0.7 * dt; } b.p.y = groundAt(b.p.x, b.p.z) + 0.07;
           b.v.set(0, 0, 0); b.fold = damp(b.fold, 1, 5, dt); b.bank = b.pitch = b.flap = 0;
         }
       }
@@ -93,6 +100,7 @@ export class Birds {
           const cx = (b.kite ? car.x + 10 * Math.sin(this.t * 0.05 + i) : this.centre.x + 22 * Math.sin(this.t * 0.07 + i * 0.9)), cz = (b.kite ? Math.min(car.z + 8 * Math.cos(this.t * 0.04 + i), shoreZ(car.x) - 45) : this.centre.z + 9 * Math.sin(this.t * 0.11 + i * 1.7));
           const a = Math.atan2(b.p.z - cz, b.p.x - cx) + b.spin * 0.75; const tx = cx + Math.cos(a) * b.ring, tz = cz + Math.sin(a) * b.ring, ty = Math.max(groundAt(b.p.x, b.p.z), 0) + b.high + 1.6 * Math.sin(this.t * 0.4 + i * 2.1);
           w.set(tx - b.p.x, 0, tz - b.p.z).normalize().multiplyScalar(cruise); climb = clamp((ty - b.p.y) * 0.6, -2, 3); w.y = climb;
+          if (leave) w.set((i % 2 ? 1 : -1) * cruise * 1.1, clamp((13 + (i % 4) - b.p.y) * 0.5, -1, 2.2), clamp((shoreZ(b.p.x) + 8 - b.p.z) * 0.1, -3, 3)); else if (dark > 0.4 && b.timer > 6) b.timer = 6;
           b.timer -= dt; if (!b.kite && b.timer < 0) { if (i < RESTING && beach > 0.6 && Math.hypot(this.flock.x - car.x, this.flock.z - car.z) > 20) { b.state = 'land'; this.seat(b); } else b.timer = 5; }
         }
         for (const o of this.list) if (o !== b && o.state !== 'ground') { const dx = b.p.x - o.p.x, dy = b.p.y - o.p.y, dz = b.p.z - o.p.z, q = dx * dx + dy * dy + dz * dz; if (q < 5 && q > 1e-4) { const k = (5 - q) * 0.5; w.x += dx * k; w.y += dy * k * 0.5; w.z += dz * k; } }
@@ -105,7 +113,7 @@ export class Birds {
         const effort = b.state === 'land' ? (h < 4 ? 0.85 : 0.1) : clamp(b.v.y * 0.32, 0, 1) + (b.kite ? beat * 0.25 : beat); b.flap = damp(b.flap, clamp(effort, 0, 1), 5, dt); b.fold = damp(b.fold, 0, 9, dt);
       }
       b.phase += dt * (b.kite ? 9 : 15 + b.flap * 9);
-      this.E.set(b.pitch, b.yaw, b.bank); this.mesh.setMatrixAt(i, this.M.compose(b.p, this.Q.setFromEuler(this.E), this.S.setScalar(b.scale))); this.pose.setXYZ(i, b.phase, b.flap, b.fold);
+      this.E.set(b.pitch, b.yaw, b.bank); this.mesh.setMatrixAt(i, this.M.compose(b.p, this.Q.setFromEuler(this.E), this.S.setScalar(b.scale * (1 - b.away)))); this.pose.setXYZ(i, b.phase, b.flap, b.fold);
     });
     this.mesh.instanceMatrix.needsUpdate = true; this.pose.needsUpdate = true;
   }

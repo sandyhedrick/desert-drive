@@ -93,6 +93,13 @@ function chunk(x0: number, z0: number, size: number, step: number): THREE.Buffer
   return g;
 }
 
+const nrm = new THREE.Vector3();
+/** How soft the sand is under a wheel, 0 firm to 1 deep. Damp sand is firm; slip faces, crests and wind-blown patches are loose. */
+export function softness(x: number, z: number) {
+  const s = z - shoreZ(x), damp = THREE.MathUtils.smoothstep(s, -15, -8); if (damp === 1) return 0; groundNormal(x, z, nrm); const steep = Math.hypot(nrm.x, nrm.z) / Math.max(nrm.y, 0.2);
+  return Math.min(1, 0.28 + 0.42 * THREE.MathUtils.smoothstep(steep, 0.16, 0.42) + 0.38 * THREE.MathUtils.smoothstep(noise2(x * 0.045 + 31, z * 0.045), 0, 0.45)) * (1 - damp);
+}
+
 export function buildTerrain(): THREE.Group {
   const group = new THREE.Group(), mat = sandMaterial(), C = 80;
   for (let z = 0; z < SIZE; z += C) for (let x = 0; x < SIZE; x += C) {

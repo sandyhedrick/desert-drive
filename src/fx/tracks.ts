@@ -54,7 +54,7 @@ void main(){
       const p = this.prev[i], x = w.pos.x, z = w.pos.z; if (!p) { this.prev[i] = { x, z, px: 0, pz: 0, run: 0, dep: 0 }; return; }
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < 0.07) return; if (d > 4) { this.prev[i] = null; return; }
       const px = -dz / d, pz = dx / d, fresh = p.px === 0 && p.pz === 0, slip = Math.min(1, w.side / 5 + w.spin / 9);
-      const depth = Math.min(1.25, 0.55 + 0.5 * slip + w.load / 26000) * (1 - 0.25 * w.wet);
+      const depth = Math.min(1.4, 0.45 + 0.5 * slip + w.load / 26000 + 5 * w.sink) * (1 - 0.25 * w.wet);
       // Sideways sliding scrapes a wider path than rolling.
       this.quad(p.x, p.z, fresh ? px : p.px, fresh ? pz : p.pz, x, z, px, pz, 0.30 + Math.min(0.16, w.side * 0.03), p.run, p.run + d, p.dep, depth, slip);
       this.prev[i] = { x, z, px, pz, run: (p.run + d) % 48, dep: depth };

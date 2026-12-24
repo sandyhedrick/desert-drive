@@ -6,7 +6,7 @@ A browser driving game: a 4x4 on a procedurally built desert coast, seen from a 
     npm run dev      # http://localhost:5199
     npm run build    # type-check and production build
 
-**Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, N next time of day, L lights, M mute, drag to turn the camera, scroll to zoom, P frame rate.
+**Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, N next time of day, L lights, C camera, O settings, M mute, drag to turn the camera, scroll to zoom, P frame rate.
 On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinch to zoom.
 
 ## Where things are
@@ -28,9 +28,13 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/crabs.ts`, `dolphins.ts` | The animals: how they look, move and react to the car |
 | `src/world/shape.ts` | Builds animal bodies and draws a whole group as one mesh |
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
+| `src/world/nightlife.ts` | Fireflies and shooting stars |
+| `src/camera.ts` | The chase and bonnet cameras |
+| `src/settings.ts` | The settings panel and what it remembers. What each quality level means is `LOOKS` in `src/main.ts` |
+| `src/music.ts` | The quiet music, composed as it plays |
 | `src/map.ts` | The small round map and the way to the camp |
 | `src/touch.ts` | On-screen steering, pedals and buttons for phones and tablets |
-| `src/audio.ts` | Every sound, synthesised: engine, tyres, surf, wind, fire, gulls |
+| `src/audio.ts` | Every sound, synthesised: engine, tyres, surf, wind, fire, crickets and animals |
 | `src/engine.ts` | The simulated six-cylinder engine sound |
 | `tools/shrink-car.mjs` | Makes `public/models/car.glb` from the original download (kept in the git history as `patrol.glb`) |
 | `src/fx/` | Tyre tracks, sand/water spray, dust devils |

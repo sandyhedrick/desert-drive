@@ -7,7 +7,7 @@ import { CAMP } from './camp';
 import { groundAt, groundNormal } from './terrain';
 
 export interface RockBody { x: number; y: number; z: number; r: number; yaw: number; variant: number; scale: THREE.Vector3 }
-export interface Scatter { group: THREE.Group; rocks: RockBody[]; rockGeos: THREE.BufferGeometry[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number }[] }
+export interface Scatter { group: THREE.Group; density(k: number, shadows: boolean): void; rocks: RockBody[]; rockGeos: THREE.BufferGeometry[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number }[] }
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -137,13 +137,14 @@ export function buildScatter(): Scatter {
   const group = new THREE.Group(), r = rng(42), rocks: RockBody[] = [], palms: Scatter['palms'] = [];
   const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), C = new THREE.Color();
   /** Instances are grouped into map cells so that off-screen ones are skipped. */
-  const place = (geos: THREE.BufferGeometry[], mat: THREE.Material, list: { v: number; m: THREE.Matrix4; c: THREE.Color }[], shadow = true) => {
+  const thin: THREE.InstancedMesh[] = [];
+  const place = (geos: THREE.BufferGeometry[], mat: THREE.Material, list: { v: number; m: THREE.Matrix4; c: THREE.Color }[], small = false) => {
     const cells = new Map<string, typeof list>();
     for (const it of list) { const k = `${it.v}|${Math.floor(it.m.elements[12] / 90)}|${Math.floor(it.m.elements[14] / 90)}`; (cells.get(k) ?? cells.set(k, []).get(k)!).push(it); }
     for (const items of cells.values()) {
       const im = new THREE.InstancedMesh(geos[items[0].v], mat, items.length);
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); im.setColorAt(i, it.c); });
-      im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im);
+      im.castShadow = im.receiveShadow = true; im.userData.all = items.length; if (small) thin.push(im); im.computeBoundingSphere(); group.add(im);
     }
   };
 
@@ -181,7 +182,7 @@ float grit(vec3 p,vec3 w){ vec4 a=texture2D(uNoise,p.zy*vec2(0.10,0.24)),b=textu
       .replace('#include <normal_fragment_maps>', `vec3 gr=vec3(grit(vR+vec3(0.06,0.0,0.0),rw),grit(vR+vec3(0.0,0.06,0.0),rw),grit(vR+vec3(0.0,0.0,0.06),rw))-g0;
 normal=normalize((viewMatrix*vec4(normalize(vRN-gr*2.6),0.0)).xyz);`);
   };
-  place(rockGeos, rockMat, big); place(pebGeos, rockMat, cleared(small));
+  place(rockGeos, rockMat, big); place(pebGeos, rockMat, cleared(small), true);
 
   const grass: typeof big = [], shrub: typeof big = [], palm: typeof big = [];
   const plant = (list: typeof big, v: number, x: number, z: number, s: number, tilt: number) => {
@@ -201,8 +202,10 @@ normal=normalize((viewMatrix*vec4(normalize(vRN-gr*2.6),0.0)).xyz);`);
     const x = cx + (r() - 0.5) * 24, z = Math.min(shoreZ(x) - 20, cz + (r() - 0.5) * 16); plant(palm, Math.floor(r() * 4), x, z, 0.85 + r() * 0.35, 0); palms.push({ x, y: groundAt(x, z), z });
     for (let k = 0; k < 7; k++) { const a = r() * 6.283, d = 0.5 + r() * 2; plant(grass, Math.floor(r() * 4), x + Math.cos(a) * d, z + Math.sin(a) * d, 0.8 + r() * 0.6, 0.4); }
   }
-  place([1, 2, 3, 4].map((s) => grassGeometry(s, s / 4.5)), plantMaterial(0.16), cleared(grass));
-  place([1, 2, 3].map(shrubGeometry), plantMaterial(0.05), cleared(shrub));
+  place([1, 2, 3, 4].map((s) => grassGeometry(s, s / 4.5)), plantMaterial(0.16), cleared(grass), true);
+  place([1, 2, 3].map(shrubGeometry), plantMaterial(0.05), cleared(shrub), true);
   place([1, 2, 3, 4].map(palmGeometry), plantMaterial(0.22), palm);
-  return { group, rocks, rockGeos, pebbles: pebGeos, palms };
+  /** Draw only part of the grass and pebbles, for slower devices. */
+  const density = (k: number, shadows: boolean) => { for (const m of thin) { m.count = Math.ceil(m.userData.all * k); m.castShadow = shadows; } };
+  return { group, density, rocks, rockGeos, pebbles: pebGeos, palms };
 }

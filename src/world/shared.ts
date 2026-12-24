@@ -17,6 +17,8 @@ export const shared = {
   uAmb: rgb(),
   /** Towards the sun itself, even when it has set; the moon; how much of the stars shows. */
   uSolar: v3(0, 1, 0), uMoon: v3(0, 1, 0), uNight: { value: 0 },
+  /** A shooting star: where its head is and how bright, and where its trail ends. */
+  uMeteor: { value: new THREE.Vector4() }, uMeteorTail: v3(),
   /** Sky colours: near the horizon, overhead, around the sun, and the glare right beside it. */
   uSkyH: rgb(), uSkyZ: rgb(), uSkyW: rgb(), uSkyG: rgb(),
   uTracks: { value: null as THREE.Texture | null },

@@ -17,10 +17,13 @@ function beam() {
 
 /** Headlights and tail lights. They come on by themselves at dusk and in sandstorms. */
 export class CarLights {
-  /** null: automatic */ wish: boolean | null = null; on = false; private level = 0; private stop = 0; private spot: THREE.SpotLight; private lens: THREE.ShaderMaterial; private rays: THREE.ShaderMaterial; private red: THREE.MeshStandardMaterial[] = [];
-  constructor(car: THREE.Group, private lean: boolean) {
+  /** null: automatic */ wish: boolean | null = null; on = false; /** dimmer when seen from close by, as eyes adjust */ glare = 1; private level = 0; private stop = 0; private spot: THREE.SpotLight; private lens: THREE.ShaderMaterial; private rays: THREE.ShaderMaterial; private red: THREE.MeshStandardMaterial[] = [];
+  private lean = false; private pattern = beam();
+  /** The full beam has a pattern and throws shadows; the simple one is for slower devices. */
+  quality(full: boolean) { this.lean = !full; this.spot.map = full ? this.pattern : null; this.spot.castShadow = full; }
+  constructor(car: THREE.Group) {
     const s = (this.spot = new THREE.SpotLight(0xffffff, 0, 75, 0.78, 1, 1.05)); s.position.set(0, 0.62, 2.12); s.target.position.set(0, -0.30, 13); car.add(s, s.target);
-    if (!lean) { s.map = beam(); s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.3; s.shadow.camera.far = 60; s.shadow.bias = -0.004; s.shadow.normalBias = 0.06; s.shadow.autoUpdate = false; }
+    s.map = this.pattern; s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.3; s.shadow.camera.far = 60; s.shadow.bias = -0.004; s.shadow.normalBias = 0.06; s.shadow.autoUpdate = false;
     // Lenses, with a glow around each one that shows when they face the camera.
     const g = new THREE.BufferGeometry(), P: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [];
     for (const e of [-1, 1]) for (const [x, y, z, r, kind] of [[LAMP.x, LAMP.y, LAMP.z, LAMP.r, 0], [LAMP.x, LAMP.y, LAMP.z + 0.05, 0.85, 1], [0.80, 0.22, -2.06, 0.55, 2]]) { const o = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(e * x, y, z); U.push(a, b); C.push(r, kind); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
@@ -44,7 +47,7 @@ void main(){ float r=length(u); if(r>1.0) discard; vec3 c; if(vK<0.5) c=vec3(5.5
   update(dt: number, dark: number, storm: number, braking: boolean, car: THREE.Object3D) {
     const auto = dark > (this.on ? 0.25 : 0.4) || storm > (this.on ? 0.35 : 0.5); if (this.wish === auto) this.wish = null; this.on = this.wish ?? auto;
     this.level = damp(this.level, this.on ? 1 : 0, this.on ? 9 : 14, dt); if (this.level < 0.002) this.level = 0; this.stop = damp(this.stop, braking ? 1 : 0, 18, dt); const l = this.level, dim = 0.45 + 0.55 * dark; // lamps look weaker by daylight
-    this.spot.intensity = (this.lean ? 30 : 95) * l; if (!this.lean) this.spot.shadow.autoUpdate = l > 0; this.lens.uniforms.uOn.value = l * dim; this.lens.uniforms.uStop.value = this.stop * dim; this.rays.uniforms.uOn.value = l * (0.045 * dark + 0.17 * storm);
+    this.spot.intensity = (this.lean ? 30 : 95) * l * this.glare; if (!this.lean) this.spot.shadow.autoUpdate = l > 0; this.lens.uniforms.uOn.value = l * dim; this.lens.uniforms.uStop.value = this.stop * dim; this.rays.uniforms.uOn.value = l * (0.045 * dark + 0.17 * storm);
     for (const m of this.red) m.emissiveIntensity = 0.55 * l + 2.6 * this.stop; shared.uHead.value.setRGB(1, 0.92, 0.76).multiplyScalar(l * 1.15); shared.uTail.value.setRGB(1, 0.05, 0.02).multiplyScalar(0.10 * l + 0.42 * this.stop * dim); shared.uCarInv.value.copy(car.matrixWorld).invert();
   }
 }
