@@ -27,7 +27,7 @@ export class Rig {
       this.at.set(car.pos.x + Math.sin(a) * 2, this.y + 1.15, car.pos.z + Math.cos(a) * 2); cam.up.copy(UP); cam.lookAt(this.at); return 50 * Math.min(1.3, tall);
     }
     // Just ahead of the windscreen, softening the sharpest bumps.
-    this.q.slerp(car.quat, 1 - Math.exp(-16 * dt)); this.yaw = heading; cam.position.set(0, 1.06, 0.78).applyQuaternion(car.quat).add(car.pos);
+    this.q.slerp(car.quat, 1 - Math.exp(-16 * dt)); this.yaw = heading; cam.position.set(...car.spec.eye).applyQuaternion(car.quat).add(car.pos);
     cam.quaternion.copy(this.q).multiply(this.look.setFromEuler(this.e.set(0.075 + this.tilt * 0.6, Math.PI + this.side, 0))); return 56 * Math.min(1.3, tall);
   }
   /** Finish the frame: blend from the last view, and set the lens. */

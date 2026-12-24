@@ -2,14 +2,21 @@
  * The engine, simulated sample by sample on the audio thread: six cylinders fire in turn into two exhaust branches, which join
  * into one long pipe and a silencer. Only the firing speeds up with the revs; the pipes keep their own tone, as real ones do.
  */
-interface EngineKind { /** firing times, as fractions of a cycle */ fire: number[]; /** diesel clatter */ knock: number; /** pipe echo, 0-1 */ ring: number; /** silencer opening in Hz, at rest and added by load */ dull: number; open: number; /** breath through the intake */ breath: number; /** unevenness from one firing to the next */ rough: number; /** length of the tail pipe, metres */ pipe: number; gain: number }
+export interface EngineKind { /** a motor's whine instead of cylinders */ electric?: boolean; /** firing times, as fractions of a cycle */ fire: number[]; /** diesel clatter */ knock: number; /** pipe echo, 0-1 */ ring: number; /** silencer opening in Hz, at rest and added by load */ dull: number; open: number; /** breath through the intake */ breath: number; /** unevenness from one firing to the next */ rough: number; /** length of the tail pipe, metres */ pipe: number; gain: number }
 const SMOOTH_SIX: EngineKind = { fire: [0, 1, 2, 3, 4, 5].map((i) => i / 6), knock: 0.05, ring: 0.42, dull: 640, open: 760, breath: 0.30, rough: 0.10, pipe: 2.9, gain: 1.0 };
+
+export default SMOOTH_SIX;
+/** Uneven firing into each side of the exhaust gives the V8 its burble. */
+export const V8: EngineKind = { fire: [0, 1, 3, 2, 5, 4, 6, 7].map((i) => i / 8), knock: 0.02, ring: 0.50, dull: 420, open: 900, breath: 0.34, rough: 0.16, pipe: 2.3, gain: 1.05 };
+/** Busier and brighter than the Patrol's six, with short pipes. */
+export const FLAT_SIX: EngineKind = { ...SMOOTH_SIX, ring: 0.36, dull: 560, open: 1050, rough: 0.12, pipe: 1.7 };
+export const ELECTRIC: EngineKind = { ...SMOOTH_SIX, electric: true, gain: 0.5 };
 
 const WORKLET = /* js */ `
 class Line { constructor(n){ this.b=new Float32Array(n); this.i=0; this.n=n; } read(){ return this.b[this.i]; } write(v){ this.b[this.i]=v; if(++this.i>=this.n) this.i=0; } }
 registerProcessor('engine', class extends AudioWorkletProcessor {
   static get parameterDescriptors(){ return [{name:'rpm',defaultValue:720,automationRate:'a-rate'},{name:'load',defaultValue:0,automationRate:'a-rate'}]; }
-  constructor(o){ super(); this.setup(o.processorOptions); }
+  constructor(o){ super(); this.setup(o.processorOptions); this.port.onmessage=e=>this.setup(e.data); }
   setup(k){
     const m=c=>Math.max(8,Math.round(2*c/500*sampleRate)); // there and back at the speed of sound in hot gas
     this.k=k; this.p=this.p||0; this.n=k.fire.length; this.cyl=k.fire.map(()=>({amp:1,at:0,age:9,trim:1+(Math.random()-0.5)*k.rough*1.4}));
@@ -17,6 +24,9 @@ registerProcessor('engine', class extends AudioWorkletProcessor {
   }
   process(_,out,par){
     const o=out[0][0], k=this.k, dt=1/sampleRate, R=par.rpm, D=par.load;
+    if(k.electric){ const TAU=6.283185307; for(let i=0;i<o.length;i++){ const v=Math.max(0,(R.length>1?R[i]:R[0])-720), load=D.length>1?D[i]:D[0]; // two soft tones that climb with speed, over a low hum
+      this.p=(this.p+(38+v*0.075)*dt)%1; this.q=((this.q||0)+(38+v*0.075)*3.02*dt)%1; const a=Math.min(1,v/260)*(0.28+0.72*load), w=Math.random()*2-1; this.hiss+=(w-this.hiss)*0.05;
+      o[i]=(Math.sin(TAU*this.p)*0.55+Math.sin(TAU*2*this.p)*0.16+Math.sin(TAU*this.q)*0.13+this.hiss*0.10)*a*k.gain; } return true; }
     for(let i=0;i<o.length;i++){
       const rpm=R.length>1?R[i]:R[0], load=D.length>1?D[i]:D[0];
       // Revs never sit perfectly still, least of all at idle.
@@ -56,8 +66,8 @@ registerProcessor('engine', class extends AudioWorkletProcessor {
 });`;
 
 let url = '';
-export async function createEngine(ctx: BaseAudioContext) {
+export async function createEngine(ctx: BaseAudioContext, kind: EngineKind) {
   url ||= URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
   await ctx.audioWorklet.addModule(url);
-  return new AudioWorkletNode(ctx, 'engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: SMOOTH_SIX });
+  return new AudioWorkletNode(ctx, 'engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: kind });
 }

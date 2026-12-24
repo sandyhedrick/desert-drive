@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { shared } from '../world/shared';
 
-/** Where the round headlamps sit in the grille. */
-const LAMP = { x: 0.655, y: 0.345, z: 1.995, r: 0.105 }, damp = THREE.MathUtils.damp;
+import type { CarSpec } from './cars';
+
+const damp = THREE.MathUtils.damp;
 
 /** The pattern a pair of dipped headlamps throws: two bright pools side by side, cut off along the top, softer towards the edges. */
 function beam() {
@@ -21,13 +22,14 @@ export class CarLights {
   private lean = false; private pattern = beam();
   /** The full beam has a pattern and throws shadows; the simple one is for slower devices. */
   quality(full: boolean) { this.lean = !full; this.spot.map = full ? this.pattern : null; this.spot.castShadow = full; }
-  constructor(car: THREE.Group) {
-    const s = (this.spot = new THREE.SpotLight(0xffffff, 0, 75, 0.78, 1, 1.05)); s.position.set(0, 0.62, 2.12); s.target.position.set(0, -0.30, 13); car.add(s, s.target);
+  private white: THREE.MeshStandardMaterial[] = []; private shafts: THREE.Mesh[] = []; private at!: THREE.BufferAttribute; private kind!: THREE.BufferAttribute;
+  constructor(private car: THREE.Group, spec: CarSpec) {
+    const s = (this.spot = new THREE.SpotLight(0xffffff, 0, 75, 0.78, 1, 1.05)); s.target.position.set(0, -0.30, 13); car.add(s, s.target);
     s.map = this.pattern; s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.3; s.shadow.camera.far = 60; s.shadow.bias = -0.004; s.shadow.normalBias = 0.06; s.shadow.autoUpdate = false;
     // Lenses, with a glow around each one that shows when they face the camera.
     const g = new THREE.BufferGeometry(), P: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [];
-    for (const e of [-1, 1]) for (const [x, y, z, r, kind] of [[LAMP.x, LAMP.y, LAMP.z, LAMP.r, 0], [LAMP.x, LAMP.y, LAMP.z + 0.05, 0.85, 1], [0.80, 0.22, -2.06, 0.55, 2]]) { const o = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(e * x, y, z); U.push(a, b); C.push(r, kind); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(C, 2)); g.setIndex(I);
+    for (const e of [-1, 1]) for (const kind of [0, 1, 2]) { const o = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(e, 0, 0); U.push(a, b); C.push(0, kind); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(C, 2)); g.setIndex(I); this.at = g.attributes.position as THREE.BufferAttribute; this.kind = g.attributes.kind as THREE.BufferAttribute;
     const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
     this.lens = new THREE.ShaderMaterial({ uniforms: { uOn: { value: 0 }, uStop: { value: 0 } }, ...add, vertexShader: /* glsl */ `attribute vec2 kind; varying vec2 u; varying float vK,vF;
 void main(){ u=uv; vK=kind.y; vec4 m=modelViewMatrix*vec4(position,1.0); vec3 n=normalize(mat3(modelViewMatrix)*vec3(0.0,0.0,kind.y>1.5?-1.0:1.0)); vF=max(dot(n,normalize(-m.xyz)),0.0);
@@ -39,8 +41,15 @@ void main(){ float r=length(u); if(r>1.0) discard; vec3 c; if(vK<0.5) c=vec3(5.5
     const cone = new THREE.CylinderGeometry(0.10, 1, 1, 28, 12, true).rotateX(-Math.PI / 2).translate(0, 0, 0.5), a = cone.attributes.position; for (let i = 0; i < a.count; i++) { const z = a.getZ(i), k = 0.10 + 2.7 * z, l = Math.hypot(a.getX(i), a.getY(i)) || 1; a.setXYZ(i, (a.getX(i) / l) * k, (a.getY(i) / l) * k * 0.42 - 0.95 * z, z * 15); } cone.computeVertexNormals();
     this.rays = new THREE.ShaderMaterial({ uniforms: { uOn: { value: 0 }, uTime: shared.uTime, uNoise: shared.uNoise }, ...add, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN,vV,vW; varying float vZ; void main(){ vZ=position.z/15.0; vec4 w=modelMatrix*vec4(position,1.0), m=viewMatrix*w; vW=w.xyz; vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }',
       fragmentShader: 'varying vec3 vN,vV,vW; varying float vZ; uniform float uOn,uTime; uniform sampler2D uNoise; void main(){ float f=abs(dot(normalize(vN),normalize(vV))), n=texture2D(uNoise,vW.xz*0.035+uTime*vec2(-0.05,0.038)).g; float a=uOn*pow(f,3.4)*pow(clamp(1.0-vZ,0.0,1.0),2.2)*smoothstep(0.0,0.03,vZ)*(0.35+1.3*n); gl_FragColor=vec4(vec3(1.0,0.90,0.72)*a,0.0); }' });
-    for (const e of [-1, 1]) { const m = new THREE.Mesh(cone, this.rays); m.position.set(e * LAMP.x, LAMP.y, LAMP.z); m.frustumCulled = false; m.renderOrder = 5.8; car.add(m); }
-    car.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'back' && !this.red.includes(m)) { m.emissive.setRGB(1, 0.02, 0.01); m.emissiveIntensity = 0; this.red.push(m); } });
+    for (let k = 0; k < 2; k++) { const m = new THREE.Mesh(cone, this.rays); m.frustumCulled = false; m.renderOrder = 5.8; car.add(m); this.shafts.push(m); }
+    this.fit(spec);
+  }
+  /** Move the lamps to where this car has them. */
+  fit({ lamp, tail }: CarSpec) {
+    this.spot.position.set(0, lamp.y + 0.275, lamp.z + 0.125); this.shafts.forEach((m, k) => m.position.set((k ? 1 : -1) * lamp.x, lamp.y, lamp.z));
+    for (let i = 0; i < this.at.count; i++) { const e = i < this.at.count / 2 ? -1 : 1, k = this.kind.getY(i), p = k === 2 ? tail : lamp; this.at.setXYZ(i, e * p.x, p.y, p.z + (k === 1 ? 0.05 : 0)); this.kind.setX(i, [lamp.r, 0.85, 0.55][k]); } this.at.needsUpdate = this.kind.needsUpdate = true;
+    this.red = []; this.white = [];
+    this.car.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'back' && !this.red.includes(m)) { m.emissive.setRGB(1, 0.02, 0.01); m.emissiveIntensity = 0; this.red.push(m); } if (m?.name === 'lamp' && !this.white.includes(m)) this.white.push(m); });
   }
   /** L key: on or off by hand. The automatic setting comes back when the hand setting and the time of day agree again. */
   toggle() { this.wish = !this.on; }
@@ -48,6 +57,6 @@ void main(){ float r=length(u); if(r>1.0) discard; vec3 c; if(vK<0.5) c=vec3(5.5
     const auto = dark > (this.on ? 0.25 : 0.4) || storm > (this.on ? 0.35 : 0.5); if (this.wish === auto) this.wish = null; this.on = this.wish ?? auto;
     this.level = damp(this.level, this.on ? 1 : 0, this.on ? 9 : 14, dt); if (this.level < 0.002) this.level = 0; this.stop = damp(this.stop, braking ? 1 : 0, 18, dt); const l = this.level, dim = 0.45 + 0.55 * dark; // lamps look weaker by daylight
     this.spot.intensity = (this.lean ? 30 : 95) * l * this.glare; if (!this.lean) this.spot.shadow.autoUpdate = l > 0; this.lens.uniforms.uOn.value = l * dim; this.lens.uniforms.uStop.value = this.stop * dim; this.rays.uniforms.uOn.value = l * (0.045 * dark + 0.17 * storm);
-    for (const m of this.red) m.emissiveIntensity = 0.55 * l + 2.6 * this.stop; shared.uHead.value.setRGB(1, 0.92, 0.76).multiplyScalar(l * 1.15); shared.uTail.value.setRGB(1, 0.05, 0.02).multiplyScalar(0.10 * l + 0.42 * this.stop * dim); shared.uCarInv.value.copy(car.matrixWorld).invert();
+    for (const m of this.white) m.emissiveIntensity = 2.6 * l * dim; for (const m of this.red) m.emissiveIntensity = 0.55 * l + 2.6 * this.stop; shared.uHead.value.setRGB(1, 0.92, 0.76).multiplyScalar(l * 1.15); shared.uTail.value.setRGB(1, 0.05, 0.02).multiplyScalar(0.10 * l + 0.42 * this.stop * dim); shared.uCarInv.value.copy(car.matrixWorld).invert();
   }
 }

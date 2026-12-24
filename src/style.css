@@ -42,6 +42,11 @@ a{color:inherit;text-underline-offset:3px;text-decoration-color:#fbf3e666}a:hove
 #times input:checked~.sky{box-shadow:0 0 0 2px var(--bone)}#times input:focus-visible~.sky{box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--amber)}
 #go{justify-self:center;width:clamp(180px,19vw,280px);height:62px;border:0;border-radius:var(--r);background:var(--red);color:#fff;font-size:20px;font-weight:650;transition:background .2s,transform .25s var(--ease)}
 #go:hover{background:var(--red-hot);transform:translateY(-2px)}#go:active{transform:none}
+#mid{justify-self:center;display:grid;justify-items:center;gap:16px}
+#pick{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;gap:6px;width:min(460px,88vw);text-align:center}
+#pick button{width:46px;height:46px;padding:0;border:0;border-radius:var(--r);background:none;display:grid;place-items:center;transition:background .2s}#pick button:hover{background:#fbf3e629}
+#pick svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#pick b{display:block;font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1.2}#pick span{display:block;margin-top:3px;font-size:14px;color:var(--soft)}
 #links{justify-self:end;display:flex;gap:8px}
 #links button{height:46px;padding:0 18px;border:0;border-radius:var(--r);background:#fbf3e61f;font-weight:550;transition:background .2s}#links button:hover{background:#fbf3e638}
 .panel .credit{margin-top:18px;font-size:12px}
@@ -105,7 +110,7 @@ kbd{min-width:28px;height:28px;padding:0 8px;display:inline-grid;place-items:cen
 @media (max-width:900px){#dock{grid-template-columns:auto 1fr auto;gap:16px 20px}#go{width:100%}#links button{padding:0 14px}}
 @media (max-width:680px){
   .mark.wide{display:none!important}#load svg.mark.tall{display:block!important;stroke-width:12}#load h1{width:min(74vw,380px);top:calc(9vh + var(--t))}
-  #dock{grid-template-columns:1fr;gap:18px}#times{justify-content:space-between}#times label{flex:1;width:auto}#go{height:60px}#links{justify-self:stretch}#links button{flex:1}
+  #dock{grid-template-columns:1fr;gap:18px}#mid{order:-1;justify-self:stretch;justify-items:stretch;gap:14px}#mid #go{order:2}#pick{width:100%}#pick b{font-size:20px}#pick span{display:none}#times{justify-content:space-between}#times label{flex:1;width:auto}#go{height:60px}#links{justify-self:stretch}#links button{flex:1}
   .intro .panel{inset:auto 0 0;width:100%;max-height:88dvh;border-radius:22px 22px 0 0;padding-bottom:calc(26px + var(--b))}
   .touch #hud{top:calc(78px + var(--t))}.touch #note{top:auto;bottom:calc(230px + var(--b))}
 }

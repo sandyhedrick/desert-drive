@@ -4,24 +4,25 @@ import * as THREE from 'three';
 import type { Scatter } from '../world/scatter';
 import { shoreZ, waterDepth } from '../world/surf';
 import { field, groundAt, SIZE, softness, X0, Z0 } from '../world/terrain';
-import { buildCar, WHEEL } from './model';
+import type { CarSpec } from './cars';
+import type { Look } from './model';
 
 export interface Input { throttle: number; steer: number; brake: boolean }
 export interface WheelState { contact: boolean; pos: THREE.Vector3; vel: THREE.Vector3; side: number; spin: number; load: number; water: number; wet: number; /** loose sand under it, 0-1 */ soft: number; /** how far it has sunk in, metres */ sink: number }
 
-const STEP = 1 / 60, MASS = 1450;
+const STEP = 1 / 60;
 const clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 
 export class Vehicle {
   group = new THREE.Group(); wheels: WheelState[] = [];
   pos = new THREE.Vector3(); vel = new THREE.Vector3(); quat = new THREE.Quaternion(); speed = 0; /** push of the air on the body, m/s2 */ air = new THREE.Vector3(); forward = new THREE.Vector3(0, 0, 1);
-  private world: RAPIER.World; private body: RAPIER.RigidBody; private ctl: RAPIER.DynamicRayCastVehicleController;
-  private vis: THREE.Object3D[]; private acc = 0; private steer = 0; private throttle = 0; private rot = [0, 0, 0, 0]; private flipped = 0; private dug = [0, 0, 0, 0];
+  private world: RAPIER.World; private body!: RAPIER.RigidBody; private ctl!: RAPIER.DynamicRayCastVehicleController; spec!: CarSpec; private look!: Look;
+  private acc = 0; private steer = 0; private throttle = 0; private rot = [0, 0, 0, 0]; private flipped = 0; private dug = [0, 0, 0, 0];
   private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); private susp = [0.3, 0.3, 0.3, 0.3];
 
-  static async create(scatter: Scatter, solids: Solid[], x: number, z: number, yaw: number) { const [look] = await Promise.all([buildCar(), RAPIER.init()]); return new Vehicle(look, scatter, solids, x, z, yaw); }
+  static async create(loading: Promise<Look>, scatter: Scatter, solids: Solid[], x: number, z: number, yaw: number) { const [look] = await Promise.all([loading, RAPIER.init()]); return new Vehicle(look, scatter, solids, x, z, yaw); }
 
-  private constructor(look: Awaited<ReturnType<typeof buildCar>>, scatter: Scatter, solids: Solid[], private sx: number, private sz: number, private syaw: number) {
+  private constructor(look: Look, scatter: Scatter, solids: Solid[], private sx: number, private sz: number, private syaw: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.world.timestep = STEP;
     // Rapier wants heights column by column: rows run along z, columns along x.
     const n = SIZE + 1, h = new Float32Array(n * n);
@@ -37,22 +38,28 @@ export class Vehicle {
 
     for (const s of solids) this.world.createCollider((s.r ? RAPIER.ColliderDesc.cylinder(s.hy, s.r) : RAPIER.ColliderDesc.cuboid(s.hx, s.hy, s.hz)).setTranslation(s.x, s.y, s.z).setRotation({ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }).setFriction(0.5));
 
+    for (let i = 0; i < 4; i++) this.wheels.push({ contact: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), side: 0, spin: 0, load: 0, water: 0, wet: 0, soft: 0, sink: 0 });
+    this.fit(look); this.reset(true);
+  }
+
+  /** Put another car in this one's place. */
+  fit(look: Look) {
+    if (this.look) { this.world.removeVehicleController(this.ctl); this.world.removeRigidBody(this.body); this.group.remove(this.look.car, ...this.look.wheels); }
+    this.look = look; const s = (this.spec = look.spec), W = s.wheel, [hw, hh, hl, hy, hz] = s.hull, [cw, ch, cl, cy, cz] = s.cabin, k = s.mass / 1450;
     this.body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setLinearDamping(0.02).setAngularDamping(0.9).setCcdEnabled(true));
     // Mass sits low, as in a real 4x4 with its engine and axles, so it leans but does not trip over.
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.90, 0.32, 2.06).setTranslation(0, 0.24, 0).setFriction(0.35)
-      .setMassProperties(MASS, { x: 0, y: -0.42, z: 0.15 }, { x: 2500, y: 2700, z: 950 }, { x: 0, y: 0, z: 0, w: 1 }), this.body);
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.70, 0.34, 1.22).setTranslation(0, 0.9, -0.62).setFriction(0.35).setDensity(0), this.body);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hw, hh, hl).setTranslation(0, hy, hz).setFriction(0.35)
+      .setMassProperties(s.mass, { x: 0, y: -0.42, z: (W.front + W.rear) / 2 }, { x: 2500 * k, y: 2700 * k, z: 950 * k }, { x: 0, y: 0, z: 0, w: 1 }), this.body);
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(cw, ch, cl).setTranslation(0, cy, cz).setFriction(0.35).setDensity(0), this.body);
 
     this.ctl = this.world.createVehicleController(this.body); this.ctl.indexUpAxis = 1; this.ctl.setIndexForwardAxis = 2;
     for (let i = 0; i < 4; i++) {
-      const front = i < 2, s = i % 2 ? -1 : 1;
-      this.ctl.addWheel({ x: s * WHEEL.x, y: WHEEL.y + 0.32, z: front ? WHEEL.front : WHEEL.rear }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.42, WHEEL.radius);
+      const front = i < 2, e = i % 2 ? -1 : 1;
+      this.ctl.addWheel({ x: e * (front ? W.xf : W.xr), y: W.y + 0.32, z: front ? W.front : W.rear }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.42, W.radius);
       this.ctl.setWheelSuspensionStiffness(i, 30); this.ctl.setWheelSuspensionCompression(i, 4.2); this.ctl.setWheelSuspensionRelaxation(i, 5.0);
       this.ctl.setWheelMaxSuspensionTravel(i, 0.32); this.ctl.setWheelMaxSuspensionForce(i, 45000);
-      this.wheels.push({ contact: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), side: 0, spin: 0, load: 0, water: 0, wet: 0, soft: 0, sink: 0 });
     }
-    this.vis = look.wheels; this.group.add(look.car, ...look.wheels);
-    this.reset(true);
+    this.group.add(look.car, ...look.wheels);
   }
 
   reset(home = false) {
@@ -64,22 +71,22 @@ export class Vehicle {
   }
 
   private tick(inp: Input) {
-    const c = this.ctl, b = this.body, fwd = this.forward, v = this.vel;
+    const c = this.ctl, b = this.body, S = this.spec, fwd = this.forward, v = this.vel;
     const t = b.translation(), q = b.rotation(); this.p0.set(t.x, t.y, t.z); this.q0.set(q.x, q.y, q.z, q.w);
     fwd.set(0, 0, 1).applyQuaternion(this.q0); v.copy(b.linvel() as THREE.Vector3); const sp = v.dot(fwd), abs = Math.abs(sp);
     this.speed = sp;
     this.steer = damp(this.steer, inp.steer * (0.56 / (1 + abs * 0.065)), inp.steer ? 5.5 : 8, STEP);
     this.throttle = damp(this.throttle, inp.throttle, 6, STEP);
     const braking = inp.throttle !== 0 && Math.sign(inp.throttle) !== Math.sign(sp) && abs > 1.2;
-    const loose = this.wheels.reduce((n, w) => n + (w.contact ? w.soft : 0) / 4, 0), limit = (this.throttle > 0 ? 27 : 9) * (1 - 0.24 * loose), push = braking ? 0 : this.throttle * 11500 * Math.max(0, 1 - (sp * Math.sign(this.throttle) / limit) ** 2);
+    const loose = this.wheels.reduce((n, w) => n + (w.contact ? w.soft : 0) / 4, 0), limit = (this.throttle > 0 ? S.top : 9) * (1 - S.loose * loose), push = braking ? 0 : this.throttle * S.push * Math.max(0, 1 - (sp * Math.sign(this.throttle) / limit) ** 2);
     const sunk = Math.max(...this.wheels.map((w) => w.water)), flood = 1 - 0.6 * THREE.MathUtils.smoothstep(sunk, 0.45, 1.3); // the engine labours in deep water
     let contacts = 0, deepest = 0, bog = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i], front = i < 2, hand = inp.brake && !front;
-      const grip = THREE.MathUtils.lerp(1.04, 1.5, w.wet) * (1 - 0.14 * w.soft) * (w.water > 0.12 ? 0.75 : 1) * (front ? 1.06 : 1);
+      const grip = THREE.MathUtils.lerp(S.grip[0], S.grip[1], w.wet) * (1 - 0.14 * w.soft) * (w.water > 0.12 ? 0.75 : 1) * (front ? 1.06 : 1);
       c.setWheelFrictionSlip(i, hand ? grip * 0.5 : grip); c.setWheelSideFrictionStiffness(i, hand ? 0.35 : 0.85);
       c.setWheelSteering(i, front ? this.steer : 0);
-      c.setWheelEngineForce(i, push * flood * (front ? 0.22 : 0.28));
+      c.setWheelEngineForce(i, push * flood * (front ? S.frontDrive : 1 - S.frontDrive) * 0.5);
       c.setWheelBrake(i, (braking ? 75 : inp.throttle === 0 ? 5 : 0) + (hand ? 95 : 0));
       if (w.contact) { contacts++; bog += w.sink * 11400; } deepest = Math.max(deepest, w.water);
     }
@@ -87,7 +94,7 @@ export class Vehicle {
     // Soft sand and water both steal speed.
     let drag = bog + contacts * 24 * (1 - this.wheels[2].wet * 0.6) + 0.9 * abs; if (deepest > 0.05) drag += Math.min(deepest, 1.3) * (500 + 620 * abs);
     const h = Math.hypot(v.x, v.z); if (h > 0.05) b.addForce({ x: -v.x / h * drag * Math.min(h, 1) * 1.0 - v.x * drag * 0.12, y: 0, z: -v.z / h * drag * Math.min(h, 1) - v.z * drag * 0.12 }, true);
-    b.addForce({ x: this.air.x * MASS, y: 0, z: this.air.z * MASS }, true);
+    b.addForce({ x: this.air.x * S.mass, y: 0, z: this.air.z * S.mass }, true);
     if (deepest > 0.8) { const k = Math.min(1, deepest - 0.8); b.addForce({ x: 0, y: 9000 * k - v.y * 1500 * k, z: -9000 * k }, true); }
     // The edges of the map push back gently.
     const ex = Math.max(0, Math.abs(t.x) - 296), ez = Math.max(0, Z0 + 24 - t.z); if (ex || ez) b.addForce({ x: -Math.sign(t.x) * ex * 2600, y: 0, z: ez * 2600 }, true);
@@ -106,11 +113,11 @@ export class Vehicle {
       }
       // Tyres sink into loose sand. They ride higher at speed, and dig themselves in when they spin without getting anywhere.
       const stuck = w.contact && Math.abs(this.throttle) > 0.5 && abs < 1.6; this.dug[i] = clamp(this.dug[i] + STEP * (stuck ? 0.045 * w.soft : -0.01 - abs * 0.012), 0, 0.05 * w.soft);
-      w.sink = damp(w.sink, w.contact ? 0.006 + 0.052 * w.soft * (1 - 0.5 * THREE.MathUtils.smoothstep(abs, 5, 17)) + this.dug[i] : 0, 5, STEP); c.setWheelRadius(i, WHEEL.radius - w.sink);
+      w.sink = damp(w.sink, w.contact ? 0.006 + 0.052 * S.sinks * w.soft * (1 - 0.5 * THREE.MathUtils.smoothstep(abs, 5, 17)) + this.dug[i] : 0, 5, STEP); c.setWheelRadius(i, S.wheel.radius - w.sink);
       // Wheels spin up on loose sand under power, and lock under the handbrake.
       const slip = w.contact ? Math.abs(this.throttle) * Math.max(0, 1 - abs / 15) * (1 - 0.6 * w.wet) * (0.85 + 0.4 * w.soft) : Math.abs(this.throttle) * 1.5;
       w.spin = braking || (inp.brake && i > 1) ? abs * 0.35 : slip * 7;
-      const roll = inp.brake && i > 1 ? 0 : sp + slip * 7 * Math.sign(this.throttle); this.rot[i] += (roll / WHEEL.radius) * STEP;
+      const roll = inp.brake && i > 1 ? 0 : sp + slip * 7 * Math.sign(this.throttle); this.rot[i] += (roll / S.wheel.radius) * STEP;
     }
   }
 
@@ -120,8 +127,8 @@ export class Vehicle {
     this.pos.set(t.x, t.y, t.z).lerp(this.p0, 1 - a); this.quat.set(q.x, q.y, q.z, q.w).slerp(this.q0, 1 - a);
     this.group.position.copy(this.pos); this.group.quaternion.copy(this.quat);
     for (let i = 0; i < 4; i++) {
-      const m = this.vis[i], s = i % 2 ? -1 : 1; m.position.set(s * WHEEL.x, damp(m.position.y, WHEEL.y + 0.32 - this.susp[i], 30, dt), i < 2 ? WHEEL.front : WHEEL.rear);
-      m.rotation.set(this.rot[i], i < 2 ? this.steer : 0, 0);
+      const m = this.look.wheels[i], W = this.spec.wheel, s = i % 2 ? -1 : 1, f = i < 2; m.position.set(s * (f ? W.xf : W.xr), damp(m.position.y, W.y + 0.32 - this.susp[i], 30, dt), f ? W.front : W.rear);
+      m.rotation.set(this.rot[i], f ? this.steer : 0, 0); const b = this.look.still[i]; if (b) b.rotation.x = -this.rot[i];
     }
   }
 }

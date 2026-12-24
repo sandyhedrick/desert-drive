@@ -2,14 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { CarSpec } from './cars';
 import { shared } from '../world/shared';
 
-/** Model units to metres: gives the short-wheelbase Patrol its real 4.2 m length. */
-const SCALE = 1.12;
-/** Measured from the model's own wheels, so the physics touches the ground exactly where the tyres do. */
-export const WHEEL = { radius: 0.414, width: 0.27, x: 0.874, front: 1.378, rear: -1.075, y: -0.12 };
-/** Lifts the body so its arches sit over the wheels at normal ride height. */
-const BODY_Y = 0.12;
 
 const RED = new THREE.Color(0.40, 0.035, 0.018), CREAM = new THREE.Color(0.66, 0.58, 0.44);
 
@@ -31,17 +26,41 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.56,0.40,0.25),gDust);`)
   m.customProgramCacheKey = () => `dust${dust}${twoTone}`;
 }
 
-/**
- * Nissan Patrol Y60 by シRuletăシ (sketchfab.com/romanian_guy_0069), CC BY 4.0. Repainted and dusted here.
- * Origin at the chassis centre, +z forward. Wheels come back separately: front left, front right, rear left, rear right.
- */
-export async function buildCar() {
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/car.glb`), root = gltf.scene;
-  root.scale.setScalar(SCALE); root.updateMatrixWorld(true);
-  const body = new Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>(), corner: Record<string, Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>> = { FL: new Map(), FR: new Map(), RL: new Map(), RR: new Map() };
+/** What each car is made of. `dust` is how much sand clings to it. tools/pack-car.mjs sorts a model's parts into the plain names; the Patrol keeps its own. */
+type Finish = { color?: [number, number, number]; metal?: number; rough?: number; dust?: number; clear?: number; glow?: [number, number, number] };
+const PLAIN: Record<string, Finish> = {
+  paint: { metal: 0.25, rough: 0.2, dust: 1 }, gloss: { color: [0.012, 0.012, 0.013], metal: 0.1, rough: 0.14, dust: 0.4 }, trim: { color: [0.018, 0.018, 0.019], metal: 0, rough: 0.72, dust: 0.8 }, metal: { color: [0.30, 0.30, 0.31], metal: 0.9, rough: 0.38, dust: 0.6 },
+  mirror: { color: [0.75, 0.75, 0.76], metal: 1, rough: 0.12 }, lamp: { color: [0.62, 0.62, 0.64], metal: 0.55, rough: 0.22, glow: [1, 0.92, 0.78] }, clear: { color: [0.03, 0.03, 0.03], rough: 0.04, clear: 0.22 }, glass: { color: [0.004, 0.005, 0.006], rough: 0.06, clear: 0.82 },
+  back: { color: [0.20, 0.006, 0.006], rough: 0.18 }, amber: { color: [0.45, 0.16, 0.02], rough: 0.25 }, inside: { color: [0.022, 0.021, 0.020], rough: 0.85 }, tyre: { color: [0.020, 0.020, 0.021], rough: 0.88, dust: 1 }, rim: { metal: 0.85, rough: 0.3, dust: 0.7 }, lip: { color: [0.10, 0.10, 0.10], metal: 0.9, rough: 0.25, dust: 0.6 },
+  disc: { color: [0.32, 0.31, 0.30], metal: 0.9, rough: 0.4 }, caliper: { color: [0.45, 0.02, 0.015], metal: 0.1, rough: 0.4 },
+};
+function finish(m: THREE.MeshStandardMaterial, spec: CarSpec) {
+  if (spec.id === 'patrol') {
+    if (m.name === 'primary') { m.color.copy(RED); m.metalness = 0.1; m.roughness = 0.3; weather(m, 0.75, true); }
+    else if (m.name === 'glass') { m.color.set(0x0b1012); m.opacity = 0.78; m.roughness = 0.06; m.depthWrite = true; } // writes depth, or dust behind the car shows through it
+    else if (m.name === 'negru') { m.color.setRGB(0.016, 0.016, 0.017); m.roughness = 0.75; weather(m, 0.6); }
+    else if (/^(rims|chrome|front)/.test(m.name)) { m.roughness = Math.max(m.roughness, 0.22); weather(m, 0.5); }
+    else m.roughness = Math.max(m.roughness, 0.2);
+    return;
+  }
+  const f = PLAIN[m.name] ?? PLAIN.trim, c = (m.name === 'paint' ? spec.paint : m.name === 'rim' ? spec.rim : f.color) ?? [0.1, 0.1, 0.1];
+  m.color.setRGB(...c); m.metalness = f.metal ?? 0; m.roughness = f.rough ?? 0.5; if (m.name === 'paint' && spec.coat) [m.metalness, m.roughness] = spec.coat; if (f.glow) { m.emissive.setRGB(...f.glow); m.emissiveIntensity = 0; } if (f.clear) { m.transparent = true; m.opacity = f.clear; m.depthWrite = m.name === 'glass'; } if (f.dust) weather(m, f.dust * (spec.dust ?? 0.6));
+}
+
+/** One car, ready to drive: wheels come separately, in the order front left, front right, rear left, rear right. Brakes are `still`: they steer but do not roll. */
+export interface Look { spec: CarSpec; car: THREE.Group; wheels: THREE.Group[]; still: (THREE.Group | null)[] }
+const ready = new Map<string, Promise<Look>>();
+export const loadCar = (spec: CarSpec) => { let p = ready.get(spec.id); if (!p) { p = build(spec); p.catch(() => ready.delete(spec.id)); ready.set(spec.id, p); } return p; };
+
+const CORNERS = ['FL', 'FR', 'RL', 'RR'];
+type Parts = Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>;
+async function build(spec: CarSpec): Promise<Look> {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(spec.url), root = gltf.scene;
+  root.scale.setScalar(spec.scale); root.updateMatrixWorld(true);
+  const body: Parts = new Map(), corner: Record<string, Parts> = {}; for (const k of CORNERS) { corner[k] = new Map(); corner[k + '_still'] = new Map(); }
   root.traverse((o) => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.MeshStandardMaterial;     const g = mesh.geometry.clone();
+    const mat = mesh.material as THREE.MeshStandardMaterial, g = mesh.geometry.clone();
     for (const [k, a] of Object.entries(g.attributes)) { // the file stores small whole numbers; unpack them before moving anything
       if (!['position', 'normal', 'uv'].includes(k)) { g.deleteAttribute(k); continue; }
       const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, n));
@@ -50,24 +69,16 @@ export async function buildCar() {
     let into = body; for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (corner[p.name]) into = corner[p.name];
     (into.get(mat) ?? into.set(mat, []).get(mat)!).push(g);
   });
-  const mats = [...new Set([body, ...Object.values(corner)].flatMap((m) => [...m.keys()]))];
-  for (const m of mats) {
-    m.envMapIntensity = 1.4;
-    if (m.name === 'primary') { m.color.copy(RED); m.metalness = 0.1; m.roughness = 0.3; weather(m, 0.75, true); }
-    else if (m.name === 'glass') { m.color.set(0x0b1012); m.opacity = 0.78; m.roughness = 0.06; m.depthWrite = true; m.envMapIntensity = 2.2; } // writes depth, or dust behind the car shows through it
-    else if (m.name === 'negru') { m.color.setRGB(0.016, 0.016, 0.017); m.roughness = 0.75; weather(m, 0.6); }
-    else if (/^(rims|chrome|front)/.test(m.name)) { m.roughness = Math.max(m.roughness, 0.22); weather(m, 0.5); }
-    else m.roughness = Math.max(m.roughness, 0.2);
-  }
-  const build = (parts: Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>, dx = 0, dy = 0, dz = 0) => {
+  for (const m of new Set([body, ...Object.values(corner)].flatMap((p) => [...p.keys()]))) finish(m, spec);
+  const make = (parts: Parts, dx = 0, dy = 0, dz = 0) => {
     const g = new THREE.Group();
-    for (const [mat, geos] of parts) { const m = new THREE.Mesh(mergeGeometries(geos)!.translate(dx, dy, dz), mat); m.castShadow = mat.name !== 'glass'; m.receiveShadow = true; g.add(m); }
+    for (const [mat, geos] of parts) { const m = new THREE.Mesh(mergeGeometries(geos)!.translate(dx, dy, dz), mat); m.castShadow = !/^(clear|inside)$/.test(mat.name) && (mat.name !== 'glass' || spec.id !== 'patrol'); m.receiveShadow = true; g.add(m); }
     return g;
   };
-  const car = build(body, 0, BODY_Y, 0);
-  const wheels = ['FL', 'FR', 'RL', 'RR'].map((k) => {
+  const still: Look['still'] = [], wheels = CORNERS.map((k, i) => {
     const b = new THREE.Box3(); for (const g of [...corner[k].values()].flat()) { g.computeBoundingBox(); b.union(g.boundingBox!); }
-    const c = b.getCenter(new THREE.Vector3()), w = build(corner[k], -c.x, -c.y, -c.z); w.rotation.order = 'YXZ'; return w;
+    const c = b.getCenter(new THREE.Vector3()), w = make(corner[k], -c.x, -c.y, -c.z), s = corner[k + '_still']; w.rotation.order = 'YXZ';
+    still[i] = s.size ? make(s, -c.x, -c.y, -c.z) : null; if (still[i]) w.add(still[i]!); return w;
   });
-  return { car, wheels };
+  return { spec, car: make(body, 0, spec.lift, 0), wheels, still };
 }

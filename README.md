@@ -22,7 +22,8 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/sky.ts` | Draws the sky, stars and moon, and the shadows and ambient light that follow them |
 | `src/car/lights.ts` | Headlights, tail and brake lights |
 | `src/car/vehicle.ts` | Physics and grip tuning |
-| `src/car/model.ts` | Loads the Patrol model, repaints it and adds dust |
+| `src/car/model.ts` | Loads a car model, paints it and adds dust |
+| `src/car/cars.ts` | One entry per car: size, power, grip, lamps and credit |
 | `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |
 | `src/world/birds.ts`, `tumbleweeds.ts` | Gulls, kites and tumbleweeds |
 | `src/world/crabs.ts`, `dolphins.ts` | The animals: how they look, move and react to the car |
@@ -45,9 +46,19 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 
 Uses [three.js](https://github.com/mrdoob/three.js) (MIT) and [Rapier](https://github.com/dimforge/rapier) (Apache-2.0).
 [folio-2025](https://github.com/brunosimon/folio-2025) (MIT) was read as a reference for vehicle setup; no code or assets were copied.
-The car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates and maker's marks removed, simplified and compressed. Keep this credit, and the one in the game, wherever the game is shared.
+The first car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates and maker's marks removed, simplified and compressed. Keep this credit, and the one in the game, wherever the game is shared.
+
+The other cars, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): [Mersedes-Benz G63 AMG](https://sketchfab.com/3d-models/mersedes-benz-g63-amg-e5e2a1d2238048a1a494b3df983c16bb) by [Black Snow](https://sketchfab.com/BlackSnow02), [Porsche 911 Turbo S 992](https://sketchfab.com/3d-models/porsche-911-turbo-s-992-b364d1710bc24c76ac0c613fbbaea8f0) by [S.K.](https://sketchfab.com/Streetsraker) and [Tesla Cybertruck](https://sketchfab.com/3d-models/tesla-cybertruck-587a0833e60f465090145b139f6c1bfc) by [Sketcher](https://sketchfab.com/jnanbr07). Changes: recoloured, number plates removed, simplified and compressed.
 Everything else, geometry and textures, is generated in code.
 
 ## Publishing
 
 Every push to `main` builds the game and publishes it through `.github/workflows/publish.yml` to https://sandyhedrick.github.io/desert-drive/
+
+## Adding a car
+
+1. Put the downloaded model in `models-original/` (Git ignores it) and add its material rules to `tools/pack-car.mjs`.
+2. Run `node tools/pack-car.mjs <name> models-original/<file>.glb public/models/<name>.glb`. This sorts the parts, cuts out the wheels and shrinks the file.
+3. Describe the car in `src/car/cars.ts`: size, wheels, lamps, power, grip and credit.
+
+The car picker lists every car in that file. Only add models whose licence allows sharing them, and credit each one here and in `cars.ts`.

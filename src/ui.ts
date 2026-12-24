@@ -1,3 +1,4 @@
+import { CARS, carById } from './car/cars';
 import type { Settings } from './settings';
 
 const I = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -38,13 +39,28 @@ export async function progress(done: number, doing: string) {
 /** The lobby: pick the light, then drive. `light` is told the chosen hour. */
 export class Lobby {
   hour = 18.3; private root = document.getElementById('load')!; private go = document.getElementById('go') as HTMLButtonElement;
-  constructor(private light: (hour: number) => void, start: () => void) {
+  private title: HTMLElement | null = null; private about: HTMLElement | null = null;
+  constructor(private light: (hour: number) => void, start: () => void, car: string, choose: (id: string) => void) {
+    if (CARS.length > 1) this.garage(car, choose);
     try { const h = Number(localStorage.getItem('desert-drive-hour')); if ([7.8, 16, 18.3, 21.5].includes(h)) this.hour = h; } catch { /* private browsing */ }
     const box = document.getElementById('times')!; box.querySelector<HTMLInputElement>(`input[value="${this.hour}"]`)!.checked = true; this.tint();
     box.addEventListener('change', (e) => { this.hour = Number((e.target as HTMLInputElement).value); this.tint(); this.light(this.hour); try { localStorage.setItem('desert-drive-hour', String(this.hour)); } catch { /* private browsing */ } });
     // Keys used to move around the lobby must not start the game; letters still do.
     document.getElementById('dock')!.addEventListener('keydown', (e) => { if (/^(Arrow|Space|Enter|Tab)/.test(e.code)) e.stopPropagation(); }); this.go.addEventListener('click', start);
   }
+  /** The car's name between two arrows, above the Drive button. Shown only when there is more than one car. */
+  private garage(id: string, choose: (id: string) => void) {
+    const mid = document.createElement('div'), arrow = (d: string) => I(`<path d="${d}"/>`); mid.id = 'mid'; this.go.replaceWith(mid);
+    mid.innerHTML = `<div id="pick" role="group" aria-label="Car"><button type="button" aria-label="Previous car">${arrow('M14.5 5.5L8 12l6.5 6.5')}</button><div aria-live="polite"><b></b><span></span></div><button type="button" aria-label="Next car">${arrow('M9.5 5.5L16 12l-6.5 6.5')}</button></div>`; mid.append(this.go);
+    this.title = mid.querySelector('b'); this.about = mid.querySelector('span'); this.car(id);
+    const step = (n: number) => { const i = CARS.findIndex((c) => c.id === id); id = CARS[(i + n + CARS.length) % CARS.length].id; this.car(id); choose(id); };
+    mid.querySelectorAll<HTMLElement>('#pick button').forEach((b, k) => b.addEventListener('click', () => step(k ? 1 : -1)));
+    mid.addEventListener('keydown', (e) => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); step(e.code === 'ArrowRight' ? 1 : -1); } });
+    this.sync = (now) => { if (now !== id) { id = now; this.car(id); } };
+  }
+  /** Follow a choice made in Settings. */
+  sync: (id: string) => void = () => {};
+  private car(id: string) { const c = carById(id); this.title!.textContent = c.name; this.about!.textContent = c.about; }
   /** The title sits in a pool of deeper sky colour, a different one for each time of day. */
   private tint() { this.root.style.setProperty('--sky', this.hour < 12 ? '#54465f' : this.hour < 17 ? '#3c5b73' : this.hour < 20 ? '#6b3436' : '#0c1220'); this.root.classList.toggle('pool', this.hour > 17); }
   ready() { this.root.classList.add('ready'); this.go.focus({ preventScroll: true }); }

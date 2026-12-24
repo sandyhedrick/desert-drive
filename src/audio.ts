@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vehicle } from './car/vehicle';
-import { createEngine } from './engine';
+import SMOOTH_SIX, { createEngine, type EngineKind } from './engine';
 import type { Birds } from './world/birds';
 import { Music } from './music';
 import { FIRE } from './world/camp';
@@ -64,6 +64,9 @@ export class GameAudio {
   private buf = { pink: noise(5.3, false), brown: noise(6.1, true), crackle: crackle(), cries: [cry(980, 0.42), cry(1090, 0.34), cry(900, 0.55)], thump: thump(), clank: clank(), cricket: cricket(), plunge: plunge(), blow: blow(), whistle: whistle() }; music = new Music(); private ear = { x: 0, z: 0, yaw: 0 }; private breath = 0; private dive = 0; private kiteCall = 8;
   ctx: BaseAudioContext | null = null; muted = false;
   private out!: GainNode; private v!: Record<'sand' | 'skid' | 'splash' | 'wind' | 'grit' | 'rumble' | 'surfL' | 'surfR' | 'washL' | 'washR' | 'flame' | 'snap' | 'bugL' | 'bugR', Voice>; private motor: AudioWorkletNode | null = null; private motorGain!: GainNode; /** settles once the engine is running */ ready = Promise.resolve();
+  private voice: EngineKind = SMOOTH_SIX;
+  /** Another car, another engine. */
+  engine(kind: EngineKind) { this.voice = kind; this.motor?.port.postMessage(kind); this.gear = 0; }
   private rpm = IDLE; private gear = 0; private shift = 0; private load = 0; private air = 0; private fall = 0; private cool = 0; private call = 2; private flying = -1; private old = new THREE.Vector3(); private oldP = new THREE.Vector3(); private last = new Map<AudioParam, number>();
 
   start(ctx: BaseAudioContext) {
@@ -77,7 +80,7 @@ export class GameAudio {
     };
     const { pink, brown } = this.buf;
     this.motor = null; this.motorGain = ctx.createGain(); this.motorGain.gain.value = 0; this.motorGain.connect(this.out);
-    this.ready = createEngine(ctx).then((n) => { if (this.ctx !== ctx) return; n.connect(this.motorGain); this.motor = n; }, (e) => console.warn('No engine sound:', e));
+    this.ready = createEngine(ctx, this.voice).then((n) => { if (this.ctx !== ctx) return; n.port.postMessage(this.voice); n.connect(this.motorGain); this.motor = n; }, (e) => console.warn('No engine sound:', e));
     this.v = { sand: loop(pink, 'bandpass', 500, 0.6), skid: loop(pink, 'bandpass', 1900, 0.8), splash: loop(pink, 'highpass', 900, 0.5), wind: loop(pink, 'bandpass', 380, 0.9), grit: loop(pink, 'bandpass', 4300, 0.6), rumble: loop(brown, 'lowpass', 160),
       surfL: loop(brown, 'lowpass', 900, 0.4, -0.6), surfR: loop(brown, 'lowpass', 900, 0.4, 0.6), washL: loop(pink, 'bandpass', 2600, 0.35, -0.6), washR: loop(pink, 'bandpass', 2600, 0.35, 0.6), flame: loop(brown, 'lowpass', 260), snap: loop(this.buf.crackle, 'lowpass', 2400), bugL: loop(this.buf.cricket, 'lowpass', 3000, 0.5, -0.5), bugR: loop(this.buf.cricket, 'lowpass', 3000, 0.5, 0.45, 0.93) };
     this.music.start(ctx, this.out);
@@ -104,9 +107,9 @@ export class GameAudio {
     car.wheels.forEach((w, i) => { if (w.contact) { down++; wet += w.wet / 4; water = Math.max(water, w.water); slide = Math.max(slide, w.side); } if (i > 1) spin = Math.max(spin, w.spin); });
 
     // Engine: follow the driven wheels through an automatic gearbox, easing off the throttle during each change.
-    const wheel = (abs + (throttle ? spin * 0.55 : 0)) / 0.414 * 9.549, forward = car.speed > -0.5; this.shift = Math.max(0, this.shift - dt);
+    const wheel = (abs + (throttle ? spin * 0.55 : 0)) / car.spec.wheel.radius * 9.549, forward = car.speed > -0.5; this.shift = Math.max(0, this.shift - dt);
     if (!forward) this.gear = 0; else if (this.shift === 0) { if (this.gear < 3 && wheel * GEARS[this.gear] > (throttle ? 3150 : 2500) && down > 1) { this.gear++; this.shift = 0.28; } else if (this.gear > 0 && wheel * GEARS[this.gear] < 1350) { this.gear--; this.shift = 0.2; } }
-    const pull = this.shift > 0 ? 0.1 : Math.abs(throttle), want = clamp(Math.max(IDLE + pull * 620 * (1 - ss(abs, 1, 7)), wheel * GEARS[this.gear]) + (down < 2 && throttle ? 900 : 0), IDLE, 3900);
+    const pull = this.shift > 0 ? 0.1 : Math.abs(throttle), want = clamp(Math.max(IDLE + pull * 620 * (1 - ss(abs, 1, 7)), wheel * GEARS[this.gear]) + (down < 2 && throttle ? 900 : 0), IDLE, 3900) * (this.voice.electric ? 0 : 1) + (this.voice.electric ? IDLE + wheel * 5.2 : 0);
     this.rpm = damp(this.rpm, want, want > this.rpm ? 5 : 3.2, dt); this.load = damp(this.load, pull, 9, dt);
     if (this.motor) {
       const q = this.motor.parameters; this.set(q.get('rpm')!, this.rpm, 0.03); this.set(q.get('load')!, clamp(this.load * (0.55 + 0.45 * ss(this.rpm, 800, 2600)), 0, 1), 0.04);

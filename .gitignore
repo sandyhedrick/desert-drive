@@ -5,3 +5,6 @@ dist
 .DS_Store
 Thumbs.db
 .claude
+
+# Car models as downloaded. The game uses the small copies in public/models.
+/models-original/

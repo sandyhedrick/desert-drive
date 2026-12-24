@@ -18,6 +18,8 @@ import { GameAudio } from './audio';
 import { Rig, VIEWS } from './camera';
 import { Settings, type Options } from './settings';
 import { Lobby, progress, Toolbar } from './ui';
+import { carById } from './car/cars';
+import { loadCar } from './car/model';
 import { Rest } from './rest';
 import { FIRE } from './world/camp';
 import { NightLife } from './world/nightlife';
@@ -47,7 +49,8 @@ scene.add(buildTerrain(), buildOcean()); lap('meshes');
 await progress(0.55, 'Planting the grass');
 const scatter = buildScatter(); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
 await progress(0.68, 'Bringing the car');
-const car = await Vehicle.create(scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group);
+const firstCar = () => { try { return (JSON.parse(localStorage.getItem('desert-drive-settings') ?? '{}') as { car?: string }).car ?? ''; } catch { return ''; } };
+const car = await Vehicle.create(loadCar(carById(firstCar())).catch(() => loadCar(carById(''))), scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
 const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
 await progress(0.8, 'Tuning the engine');
 const audio = new GameAudio(); lap('sound');
@@ -80,9 +83,16 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) setting
 const LOOKS = { low: { sharp: 0.6, samples: 0, glow: 0, shadow: 1024, grass: 0.4, spray: 0.4 }, medium: { sharp: 0.8, samples: 4, glow: 10, shadow: 2048, grass: 0.7, spray: 0.65 }, high: { sharp: 1, samples: 4, glow: 16, shadow: 4096, grass: 1, spray: 1 } };
 const phone = matchMedia('(pointer: coarse)').matches, apply = (o: Options, what: keyof Options) => {
   if (what === 'quality') { const q = LOOKS[o.quality], full = o.quality === 'high'; pipe.quality(q.samples, q.glow); sky.detail(q.shadow); scatter.density(q.grass, o.quality !== 'low'); spray.quality(q.spray, o.quality !== 'low'); lights.quality(full); sharp = 1; slow = seen = 0; resize(); }
+  else if (what === 'car') void swap(o.car);
   else if (what === 'camera') { if (started) rig.switch(o.camera, camera); } else if (what === 'music') audio.music.set(o.music); else setSound(o.sound);
 };
-const settings = new Settings(phone, audio.muted, apply), nextView = () => { rest.leave(6); settings.put({ camera: VIEWS[(VIEWS.indexOf(settings.opts.camera) + 1) % VIEWS.length] }); }; audio.music.on = settings.opts.music;
+/** Fetch another car and put it where this one stands. The old one stays until the new one is ready to be drawn. */
+async function swap(id: string) {
+  lobby.sync(id);
+  try { const look = await loadCar(carById(id)); if (settings.opts.car !== id || car.spec === look.spec) return; look.car.updateMatrixWorld(); renderer.setRenderTarget(pipe.rt); const drawn = renderer.compileAsync(look.car, camera, scene); renderer.setRenderTarget(null); await drawn; if (settings.opts.car !== id) return; car.fit(look); car.reset(!started); lights.fit(look.spec); audio.engine(look.spec.voice); }
+  catch (e) { console.warn('That car would not load:', e); settings.say('That car would not load. Please try again.'); if (settings.opts.car === id) settings.put({ car: car.spec.id }); }
+}
+const settings = new Settings(phone, audio.muted, apply), nextView = () => { rest.leave(6); settings.put({ camera: VIEWS[(VIEWS.indexOf(settings.opts.camera) + 1) % VIEWS.length] }); }; audio.music.on = settings.opts.music; audio.engine(car.spec.voice); if (settings.opts.car !== car.spec.id) settings.opts.car = car.spec.id;
 let slow = 0, seen = 0, sharp = 1, tall = 1; // sharp: picture detail, lowered on phones that struggle. tall: step back on upright screens so the road ahead fits.
 const resize = () => { pipe.setSize(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5) * LOOKS[settings.opts.quality].sharp * sharp); camera.aspect = innerWidth / innerHeight; tall = THREE.MathUtils.clamp(Math.pow(camera.aspect, -0.6), 1, 1.6); camera.updateProjectionMatrix(); };
 addEventListener('resize', resize);
@@ -132,7 +142,7 @@ function step(dt: number) {
   sky.follow(view.focus, far * 1.05);
   renderer.info.reset(); pipe.render(scene, camera);
 }
-const lobby = new Lobby((h) => day.go(h), () => { wake(); begin(); }); facing = scenic(); day.go(lobby.hour, true);
+const lobby = new Lobby((h) => day.go(h), () => { wake(); begin(); }, car.spec.id, (id) => settings.put({ car: id })); facing = scenic(); day.go(lobby.hour, true);
 await progress(0.92, 'Almost there');
 // Build every shader now, including the ones not on screen yet, so the first storm does not cause a hitch.
 const t0 = performance.now(); renderer.setRenderTarget(pipe.rt); renderer.compile(scene, camera); step(0);
