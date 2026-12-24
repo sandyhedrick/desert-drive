@@ -3,18 +3,13 @@ import { startWork } from './work';
 import { noiseTexture, rippleTexture } from './world/textures';
 import { shared } from './world/shared';
 import { setSurfNoise } from './world/surf';
-import { buildTerrain, groundAt, setField, WIND } from './world/terrain';
-import { buildOcean } from './world/ocean';
-import { buildScatter } from './world/scatter';
-import { buildCamp } from './world/camp';
+import { groundAt, setField, WIND } from './world/terrain';
+import { beach } from './world/beach';
+import { SNOW } from './world/place';
+import { snow } from './world/snow';
 import { buildSky } from './world/sky';
 import { Daylight } from './world/daylight';
 import { Wind } from './world/wind';
-import { Birds } from './world/birds';
-import { Crabs } from './world/crabs';
-import { Dolphins, type Splash } from './world/dolphins';
-import { Tumbleweeds } from './world/tumbleweeds';
-import { Devils } from './fx/devils';
 import { GameAudio } from './audio';
 import { Rig, VIEWS } from './camera';
 import { savedCar, Settings, type Options } from './settings';
@@ -22,8 +17,6 @@ import { Lobby, progress, Toolbar } from './ui';
 import { carById } from './car/cars';
 import { loadCar } from './car/model';
 import { Rest } from './rest';
-import { FIRE, PARK } from './world/camp';
-import { NightLife } from './world/nightlife';
 import { MiniMap } from './map';
 import { Touch } from './touch';
 import { Pipeline } from './render';
@@ -33,30 +26,29 @@ import { Tracks } from './fx/tracks';
 import { Spray } from './fx/spray';
 
 // Everything that can be made or fetched in the background starts first, all at the same time.
-const work = startWork(), coming = loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))); Vehicle.prepare().catch(() => {});
+const world = SNOW ? snow : beach, stop = world.stop, work = startWork(), coming = loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))); Vehicle.prepare().catch(() => {});
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
 document.body.prepend(renderer.domElement);
 const pipe = new Pipeline(renderer), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 2, 2600);
 
 const mark: string[] = []; let tm = performance.now(); const lap = (n: string) => { const t = performance.now(); mark.push(`${n} ${Math.round(t - tm)}`); tm = t; };
-await progress(0.12, 'Shaping the dunes');
+await progress(0.12, world.words[0]);
 const tracks = new Tracks(renderer), spray = new Spray(), day = new Daylight(), sky = buildSky(scene, renderer); lap('sky');
-await progress(0.3, 'Shaping the dunes');
+await progress(0.3, world.words[0]);
 const noise = await work.noise; setSurfNoise(noise.data); shared.uNoise.value = noiseTexture(noise.half); setField(await work.field); lap('heights');
-await progress(0.42, 'Planting the grass');
-const scatter = buildScatter(await work.rocks); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
+await progress(0.42, world.words[1]);
+const { scatter, solids } = await world.plant(scene, work); scene.add(spray.mesh);
 lap('plants');
-await progress(0.55, 'Filling the sea');
-scene.add(buildTerrain(await work.chunks), buildOcean()); shared.uRipple.value = rippleTexture(await work.ripples); lap('land and sea');
+await progress(0.55, world.words[2]);
+await world.land(scene, work); shared.uRipple.value = rippleTexture(await work.ripples); lap('land and sea');
 await progress(0.68, 'Bringing the car');
-const car = await Vehicle.create(coming, scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
-const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
+const car = await Vehicle.create(coming, scatter, solids, world.home.x, world.home.z, world.home.yaw); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
+const wind = new Wind(scene), life = world.live(scene, car, spray, () => audio, scatter); lap('props and physics');
 await progress(0.8, 'Tuning the engine');
 const audio = new GameAudio(await work.sounds); lap('sound');
-const crabs = new Crabs(car.pos), dolphins = new Dolphins(car.pos), splash: Splash = (x, y, z, vx, vz, size) => { spray.splash(x, y, z, vx, vz, size); audio.water(x, z, size); }, night = new NightLife(scatter.palms); scene.add(night.mesh); scene.add(crabs.mesh, dolphins.mesh); lap('animals');
 
-const view = { focus: new THREE.Vector3(8, 0, 34), yaw: 0.62, pitch: 0.86, dist: 42 };
+const view = { focus: new THREE.Vector3(8, 0, 34), yaw: world.yaw, pitch: 0.86, dist: 42 };
 const dom = renderer.domElement; dom.style.touchAction = 'none';
 // One finger (or the mouse) turns the camera; two fingers pinch to zoom.
 const fingers = new Map<number, { x: number; y: number }>();
@@ -102,12 +94,11 @@ const thumbs = new Touch(), tools = new Toolbar({ view: nextView, time: () => da
 const num = hud.querySelector('b')!, clock_ = document.getElementById('clock')!, input = { throttle: 0, steer: 0, brake: false }, target = new THREE.Vector3();
 const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
 view.focus.copy(car.pos);
-const map = new MiniMap();
+const map = new MiniMap(stop);
 // In the lobby the camera stays low beside the car, facing the light; then it rises to the driving view.
-const rest = new Rest(camp.solids, scatter.palms, !matchMedia('(prefers-reduced-motion: reduce)').matches); let told = false;
+const rest = new Rest(stop, solids, scatter.palms, !matchMedia('(prefers-reduced-motion: reduce)').matches); let told = false;
 let started = false, intro = 1, still = matchMedia('(prefers-reduced-motion: reduce)').matches, swing = 0, facing = 0, arrive = still ? 0 : 1, shown = false; /* arrive: 1 when the loading picture opens, 0 once the lobby camera has glided in */ const cam = { yaw: 0, pitch: 0, dist: 0 };
-/** Which way the lobby camera faces: towards the sun or the moon. */
-const scenic = () => (lobby.hour < 12 ? 0.42 : lobby.hour < 17 ? 0.12 : lobby.hour < 20 ? -0.37 : 0.2);
+const scenic = () => world.scenic(lobby.hour), low = world.low ?? { pitch: 0.075, dist: 15.5, aim: 1.1 };
 const SOFT_DAY = new THREE.Color(0.95, 0.72, 0.52), SOFT_NIGHT = new THREE.Color(0.36, 0.4, 0.5);
 const ahead = new THREE.Vector3(), look = () => (started && rig.mode !== 'high' ? rig.yaw : cam.yaw);
 apply(settings.opts, 'quality');
@@ -116,23 +107,23 @@ function step(dt: number) {
   shared.uTime.value += dt;
   input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || thumbs.throttle; input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || thumbs.steer; input.brake = !!on('Space') || thumbs.brake;
   if (!started) { input.throttle = input.steer = 0; input.brake = false; }
-  rest.update(dt, car, !started || input.throttle !== 0 || input.steer !== 0 || input.brake || wind.inStorm > 0.3, camera.aspect); document.body.classList.toggle('calm', rest.on); document.body.classList.toggle('film', rest.on && rest.film);
-  if (started && !told && intro === 0 && Math.hypot(car.pos.x - FIRE.x, car.pos.z - FIRE.z) < 26) { told = true; settings.say('Park between the stones by the camp for the best view.'); }
-  lights.glare = THREE.MathUtils.damp(lights.glare, rest.on ? 0.22 : !started || rig.mode === 'high' ? 1 : rig.mode === 'chase' ? 0.6 : 0.3, 4, dt); day.update(dt, started); sky.relight(dt); camp.update(dt, started && !rest.on ? 1 - THREE.MathUtils.smoothstep(Math.hypot(car.pos.x - PARK.x, car.pos.z - PARK.z), 22, 34) : 0); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
-  car.hold = started && Math.hypot(car.pos.x - PARK.x, car.pos.z - PARK.z) < 2.6;
-  devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input); car.group.updateMatrixWorld(); lights.update(dt, day.dark, wind.inStorm, input.brake || (input.throttle !== 0 && Math.sign(input.throttle) !== Math.sign(car.speed) && Math.abs(car.speed) > 1.2), car.group);
-  weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust, day.dark); night.update(dt, look()); crabs.update(dt, car.pos, car.speed); dolphins.update(dt, car.pos, splash);
+  rest.update(dt, car, !stop || !started || input.throttle !== 0 || input.steer !== 0 || input.brake || wind.inStorm > 0.3, camera.aspect); document.body.classList.toggle('calm', rest.on); document.body.classList.toggle('film', rest.on && rest.film);
+  if (stop && started && !told && intro === 0 && Math.hypot(car.pos.x - stop.fire.x, car.pos.z - stop.fire.z) < 26) { told = true; settings.say(stop.tip); }
+  lights.glare = THREE.MathUtils.damp(lights.glare, rest.on ? 0.22 : !started || rig.mode === 'high' ? 1 : rig.mode === 'chase' ? 0.6 : 0.3, 4, dt); day.update(dt, started); sky.relight(dt); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
+  car.hold = !!stop && started && Math.hypot(car.pos.x - stop.park.x, car.pos.z - stop.park.z) < 2.6;
+  const now = { car, wind, day, started, resting: rest.on, yaw: look() }; life.before(dt, now); car.update(dt, input); car.group.updateMatrixWorld(); lights.update(dt, day.dark, wind.inStorm, input.brake || (input.throttle !== 0 && Math.sign(input.throttle) !== Math.sign(car.speed) && Math.abs(car.speed) > 1.2), car.group);
+  life.after(dt, now);
   tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, camera, car.group, pipe.rt.height);
   // Look a little ahead of the car, and ease towards it so bumps never shake the camera.
   target.copy(car.pos).addScaledVector(car.vel, 0.42); target.y = car.pos.y;
   view.focus.x = THREE.MathUtils.damp(view.focus.x, target.x, 3.2, dt); view.focus.z = THREE.MathUtils.damp(view.focus.z, target.z, 3.2, dt); view.focus.y = THREE.MathUtils.damp(view.focus.y, target.y, 2, dt);
-  audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, look(), day.dark, rest.k);
+  audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, life.birds, look(), day.dark, rest.k);
   map.update(dt, car.pos.x, car.pos.z, Math.atan2(car.forward.x, car.forward.z), look());
   tools.lit(lights.on); num.textContent = String(Math.round(Math.abs(car.speed) * 3.6)); if (clock_.textContent !== day.label) clock_.textContent = day.label, map.dim(day.dark);
   if (started) intro = intro < 0.001 ? 0 : THREE.MathUtils.damp(intro, 0, 2.2, dt); else { swing += dt; if (shown) arrive = Math.max(0, arrive - dt / 3.4); facing = THREE.MathUtils.damp(facing, scenic(), 1.1, dt); }
   shared.uShow.value.lerpColors(SOFT_DAY, SOFT_NIGHT, day.dark).multiplyScalar(intro * (0.3 + 0.7 * Math.min(1, Math.max(0, day.hour - 16) / 2)));
   const glide = arrive * arrive * arrive;
-  cam.yaw = THREE.MathUtils.lerp(view.yaw, facing - 0.38 * glide + (still ? 0 : 0.05 * Math.sin(swing * 0.2)), intro); cam.pitch = THREE.MathUtils.lerp(view.pitch, 0.075 + 0.10 * glide, intro); cam.dist = THREE.MathUtils.lerp(view.dist, 15.5 + 17 * glide, intro);
+  cam.yaw = THREE.MathUtils.lerp(view.yaw, facing - 0.38 * glide + (still ? 0 : 0.05 * Math.sin(swing * 0.2)), intro); cam.pitch = THREE.MathUtils.lerp(view.pitch, low.pitch + 0.10 * glide, intro); cam.dist = THREE.MathUtils.lerp(view.dist, low.dist + 17 * glide, intro);
   if (started && rig.mode !== 'high') {
     const fov = rig.place(dt, camera, car, tall); rig.finish(dt, camera, fov, rig.mode === 'bonnet' ? 0.15 : 0.6); rest.apply(camera, tall);
     sky.follow(ahead.copy(car.pos).addScaledVector(car.forward, 50), 110); renderer.info.reset(); pipe.render(scene, camera); return;
@@ -140,7 +131,7 @@ function step(dt: number) {
   const far = cam.dist * THREE.MathUtils.lerp(tall, 1, intro), c = Math.cos(cam.pitch) * far;
   camera.position.set(view.focus.x - Math.sin(cam.yaw) * c, view.focus.y + Math.sin(cam.pitch) * far, view.focus.z - Math.cos(cam.yaw) * c);
   camera.position.y = Math.max(camera.position.y, Math.max(0, groundAt(camera.position.x, camera.position.z)) + 1.1); // stay above sand and sea
-  camera.up.set(0, 1, 0); camera.lookAt(ahead.copy(view.focus).setY(view.focus.y + 1.1 * intro)); rig.finish(dt, camera, 34 * THREE.MathUtils.lerp(1, tall, intro), cam.pitch < 0.35 ? 0.5 : 2); rest.apply(camera, tall);
+  camera.up.set(0, 1, 0); camera.lookAt(ahead.copy(view.focus).setY(view.focus.y + (camera.aspect < 1 ? 1.1 : low.aim) * intro)); rig.finish(dt, camera, 34 * THREE.MathUtils.lerp(1, tall, intro), cam.pitch < 0.35 ? 0.5 : 2); rest.apply(camera, tall);
   sky.follow(view.focus, far * 1.05);
   renderer.info.reset(); pipe.render(scene, camera);
 }
@@ -162,4 +153,4 @@ function begin(now = false) {
 await new Promise<void>((go) => { let last = 0, good = 0; const end = setTimeout(go, 2000), f = (t: number) => { good = last && t - last < 40 ? good + 1 : 0; last = t; if (good > 5) { clearTimeout(end); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
 await progress(1, 'Ready'); await new Promise((go) => setTimeout(go, still ? 0 : 400)); shown = true; lobby.ready();
 addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
-Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, day, lights, rig, settings, rest, night, sky, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });
+Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, day, lights, rig, settings, rest, sky, audio, ...life.parts, thumbs, input, begin } });

@@ -51,5 +51,11 @@ function pluck() {
   let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] /= p; return d;
 }
 
-export const makeSounds = () => ({ pink: noise(5.3, false), brown: noise(6.1, true), crackle: crackle(), cry0: cry(980, 0.42), cry1: cry(1090, 0.34), cry2: cry(900, 0.55), thump: thump(), clank: clank(), cricket: cricket(), plunge: plunge(), blow: blow(), whistle: whistle(), string: pluck() });
+/** Deep ice settling far below: one slow falling note, felt more than heard. */
+const groan = () => buffer(3.2, (d) => { let ph = 0, l = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length, t = i / RATE, f = 92 - 34 * Math.pow(u, 0.6) + 2.5 * Math.sin(6.2832 * 1.7 * t); ph += f / RATE; l += ((Math.random() * 2 - 1) - l) * 0.02; d[i] = (Math.sin(6.2832 * ph) + 0.35 * Math.sin(12.5664 * ph + 1) + l * 1.6) * Math.min(1, u / 0.18) * Math.pow(1 - u, 1.6); } level(d, 0.8); });
+
+/** An owl far off in the trees: three soft, round notes. */
+const hoot = () => buffer(2.6, (d) => { for (const [t0, len, f0] of [[0.05, 0.34, 338], [0.62, 0.22, 330], [0.98, 1.05, 326]]) { let ph = 0; for (let i = 0; i < len * RATE; i++) { const u = i / (len * RATE), k = Math.floor(t0 * RATE) + i; if (k >= d.length) break; ph += (f0 * (1 + 0.035 * Math.sin(Math.PI * Math.min(1, u * 1.6)) - 0.03 * u)) / RATE; d[k] += (Math.sin(6.2832 * ph) + 0.10 * Math.sin(12.5664 * ph)) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 1.5); } } level(d, 0.8); });
+
+export const makeSounds = () => ({ pink: noise(5.3, false), brown: noise(6.1, true), crackle: crackle(), cry0: cry(980, 0.42), cry1: cry(1090, 0.34), cry2: cry(900, 0.55), thump: thump(), clank: clank(), cricket: cricket(), plunge: plunge(), blow: blow(), whistle: whistle(), groan: groan(), hoot: hoot(), string: pluck() });
 export type Sounds = ReturnType<typeof makeSounds>;

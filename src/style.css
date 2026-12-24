@@ -66,6 +66,22 @@ a{color:inherit;text-underline-offset:3px;text-decoration-color:#fbf3e666}a:hove
 #links button{height:46px;padding:0 18px;border:0;border-radius:var(--r);background:#fbf3e61f;font-weight:550;transition:background .2s}#links button:hover{background:#fbf3e638}
 .panel .credit{margin-top:18px;font-size:12px}
 
+#scene{display:grid;gap:14px;justify-items:start;min-width:0}
+#places{display:flex;padding:3px;border-radius:var(--r);background:#fbf3e61f}
+#places a{padding:9px 18px;border-radius:9px;color:var(--bone);font-weight:550;text-decoration:none;transition:background .18s}#places a:hover{background:#fbf3e629}#places a[aria-current]{background:var(--bone);color:var(--ink);font-weight:650}
+
+/* ---- The mountains: the same screens in cold colours ---- */
+.mark.cold,.snow .mark:not(.cold),#dusk b{display:none!important}.snow .mark.wide.cold{display:block!important}
+.snow{--ink:#101923;--panel:#101923f2;--veil:#1019238c;--bone:#f4f7fb;--soft:#f4f7fbbd;--line:#f4f7fb2e}
+.snow #dusk{background:linear-gradient(#2c4468 0,#6f7fa6 32%,#d9a9a2 56%,#f6d3b0 66%)}.snow #sun{background:#fff6e2}.snow #dusk::after{background:linear-gradient(#a9bdd6,#3b516d 75%)}
+.snow #dusk b{display:block!important;position:absolute;inset:40% 0 34%;background:linear-gradient(#e9eef6,#8a9dbd 85%);clip-path:polygon(0 62%,7% 40%,12% 52%,21% 16%,26% 34%,30% 28%,39% 74%,44% 86%,50% 94%,57% 88%,62% 72%,68% 46%,72% 56%,80% 8%,86% 36%,90% 30%,100% 58%,100% 100%,0 100%)}
+.snow #dusk i{background:repeating-linear-gradient(#fff 0 2px,transparent 2px 13px);opacity:.5}
+.snow #shade{background:linear-gradient(transparent 60%,#10192373 84%,#101923cc)}.snow #flare{background:radial-gradient(ellipse calc(var(--ox) + 1px) calc(var(--oy) + 1px) at 50% 66%,transparent 60%,#bcd8ff66 76%,#ffffff 86%,#ffd9b077 98%,transparent 128%)}
+.snow #shade::before{opacity:.5}
+.snow #load::after{filter:drop-shadow(0 0 10px #cfe4ff) drop-shadow(0 0 26px #8fb8ff)}
+.snow #times .sky{--sand:#e4ecf6!important}.snow #times label:first-of-type .sky{--sand:#a9b4d2!important}.snow #times label:nth-of-type(3) .sky{--sand:#a58fae!important}.snow #times label:last-of-type .sky{--sand:#41597c!important;background:radial-gradient(90% 60% at 70% 30%,#2fae7a99,transparent),linear-gradient(#0b1428,#24406a 66%)!important}
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+
 /* ---- While driving ---- */
 #hud{position:fixed;left:calc(var(--pad) + var(--l));bottom:calc(22px + var(--b));text-shadow:0 0 18px #1a120d99,0 1px 5px #1a120d99,0 0 1px #1a120d80;pointer-events:none}
 #hud .speed{display:flex;align-items:baseline;gap:8px}
@@ -125,8 +141,9 @@ kbd{min-width:28px;height:28px;padding:0 8px;display:inline-grid;place-items:cen
 
 /* ---- Narrow and short screens ---- */
 @media (max-width:900px){#dock{grid-template-columns:auto 1fr auto;gap:16px 20px}#go{width:100%}#links button{padding:0 14px}}
+@media (min-width:681px) and (max-width:900px){#scene{min-width:max-content}#mid{justify-self:stretch;justify-items:stretch;min-width:0}#pick{width:100%;grid-template-columns:40px minmax(0,1fr) 40px}#pick button{width:40px}#pick b{font-size:19px}#pick span{display:none}}
 @media (max-width:680px){
-  .mark.wide{display:none!important}#load svg.mark.tall{display:block!important;stroke-width:12}#load h1{width:min(74vw,380px);top:calc(9vh + var(--t))}
+  .mark.wide{display:none!important}html:not(.snow) #load svg.mark.tall:not(.cold),.snow #load svg.mark.tall.cold{display:block!important;stroke-width:12}.snow .mark.wide.cold{display:none!important}.snow #load svg.mark.tall.cold{stroke-width:11}#scene{justify-items:stretch}#places a{flex:1;text-align:center}#load h1{width:min(74vw,380px);top:calc(9vh + var(--t))}
   #dock{grid-template-columns:1fr;gap:18px}#mid{order:-1;justify-self:stretch;justify-items:stretch;gap:14px}#mid #go{order:2}#pick{width:100%}#pick b{font-size:20px}#pick span{display:none}#times{justify-content:space-between}#times label{flex:1;width:auto}#go{height:60px}#links{justify-self:stretch}#links button{flex:1}
   .intro .panel{inset:auto 0 0;width:100%;max-height:88dvh;border-radius:22px 22px 0 0;padding-bottom:calc(26px + var(--b))}
   .touch #hud{top:calc(78px + var(--t))}.touch #note{top:auto;bottom:calc(230px + var(--b))}

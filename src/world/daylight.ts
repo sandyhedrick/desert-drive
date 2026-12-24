@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { SNOW } from './place';
 import { shared } from './shared';
 
 type RGB = [number, number, number];
 /** What the sky looks like at one hour. `light` is the sun or moon, colour times strength; `amb` is the light from the rest of the sky. */
 interface Look { h: number; low: RGB; high: RGB; warm: RGB; glare: RGB; fog: RGB; light: RGB; amb: RGB; night: number }
 const NIGHT = { low: [0.052, 0.078, 0.135], high: [0.010, 0.017, 0.045], warm: [0.052, 0.078, 0.135], glare: [0, 0, 0], fog: [0.036, 0.052, 0.090], amb: [0.120, 0.155, 0.240], night: 1 } as const;
-const looks: Look[] = [
+const BEACH: Look[] = [
   { ...NIGHT, h: 0, light: [0.80, 0.98, 1.30] } as unknown as Look,
   { ...NIGHT, h: 5.1, light: [0.76, 0.94, 1.25] } as unknown as Look,
   { h: 5.95, low: [0.38, 0.25, 0.29], high: [0.085, 0.105, 0.235], warm: [0.55, 0.25, 0.19], glare: [0.20, 0.07, 0.03], fog: [0.23, 0.18, 0.22], light: [0.55, 0.62, 0.80], amb: [0.40, 0.37, 0.50], night: 0.5 },
@@ -22,6 +23,17 @@ const looks: Look[] = [
   { ...NIGHT, h: 20.8, light: [0.76, 0.94, 1.25] } as unknown as Look,
   { ...NIGHT, h: 24, light: [0.80, 0.98, 1.30] } as unknown as Look,
 ];
+/** Clear mountain air: a deeper sky, cooler shade, and less light, because snow throws most of it back. */
+const DAY: Look[] = [
+  { h: 7.1, low: [0.80, 0.54, 0.49], high: [0.150, 0.220, 0.47], warm: [1.05, 0.54, 0.34], glare: [1.0, 0.45, 0.21], fog: [0.55, 0.46, 0.51], light: [4.0, 2.05, 1.15], amb: [0.76, 0.78, 0.92], night: 0 },
+  { h: 8.6, low: [0.74, 0.74, 0.79], high: [0.155, 0.300, 0.64], warm: [0.95, 0.77, 0.59], glare: [0.8, 0.60, 0.42], fog: [0.63, 0.68, 0.79], light: [5.9, 4.65, 3.50], amb: [0.80, 0.89, 1.04], night: 0 },
+  { h: 11, low: [0.64, 0.75, 0.89], high: [0.100, 0.255, 0.62], warm: [0.83, 0.84, 0.84], glare: [0.7, 0.67, 0.60], fog: [0.60, 0.71, 0.87], light: [4.7, 4.20, 3.45], amb: [0.82, 0.93, 1.08], night: 0 },
+  { h: 14, low: [0.66, 0.75, 0.87], high: [0.105, 0.260, 0.62], warm: [0.86, 0.83, 0.79], glare: [0.7, 0.65, 0.55], fog: [0.61, 0.71, 0.86], light: [4.8, 4.15, 3.25], amb: [0.82, 0.92, 1.07], night: 0 },
+  { h: 16, low: [0.74, 0.74, 0.79], high: [0.130, 0.275, 0.62], warm: [0.98, 0.79, 0.59], glare: [0.85, 0.65, 0.42], fog: [0.66, 0.70, 0.82], light: [6.6, 5.05, 3.55], amb: [0.78, 0.88, 1.05], night: 0 },
+  { h: 17.7, low: [0.88, 0.61, 0.52], high: [0.150, 0.235, 0.52], warm: [1.12, 0.61, 0.34], glare: [1.25, 0.66, 0.30], fog: [0.66, 0.54, 0.59], light: [7.4, 4.05, 2.15], amb: [0.72, 0.76, 0.96], night: 0 },
+  { h: 18.6, low: [0.84, 0.44, 0.38], high: [0.105, 0.155, 0.39], warm: [1.18, 0.45, 0.20], glare: [1.4, 0.52, 0.18], fog: [0.48, 0.34, 0.41], light: [4.3, 1.75, 0.85], amb: [0.55, 0.54, 0.73], night: 0 },
+];
+const looks = SNOW ? [...BEACH.filter((l) => l.h < 7 || l.h > 19), ...DAY].sort((a, b) => a.h - b.h) : BEACH;
 /** Stops for the time key: afternoon, sunset, night, sunrise. */
 const STOPS = [7.8, 16, 18.3, 21.5];
 /** Sunrise 7:00, sunset 19:00. The sun goes down over the sea; the moon hangs on the other side of the bay. */

@@ -1,6 +1,6 @@
 # Desert Drive
 
-A browser driving game: a 4x4 on a procedurally built desert coast, seen from a high angle.
+A browser driving game: a 4x4 on a procedurally built desert coast, seen from a high angle. Pick Mountains in the lobby, or open `?world=snow`, for a snowy valley with a frozen lake.
 
     npm install
     npm run dev      # http://localhost:5199
@@ -13,6 +13,8 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 
 | File | What it does |
 |---|---|
+| `src/world/snow.ts`, `src/world/snowland.ts` | The mountains: snow, ice and road shader, and the shape of the valley |
+| `src/world/road.ts` | Cable poles, steel towers, cables, marker poles and signs |
 | `src/world/terrain.ts` | Dune and beach heights, sand shader (ripples, damp sand, tracks, underwater colour) |
 | `src/world/surf.ts` | The wave model, in GLSL for drawing and in TypeScript for the car. Change both together |
 | `src/world/ocean.ts` | Water surface and foam |

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WheelState } from '../car/vehicle';
 import { LAMP_GLSL, shared } from '../world/shared';
 import { shoreZ } from '../world/surf';
+import { SNOW } from '../world/place';
 import { groundAt, SIZE, WIND, X0, Z0 } from '../world/terrain';
 
 /**
@@ -45,8 +46,11 @@ vec3 flight(float kind,float t){
 const TINT = /* glsl */ `
 uniform vec3 uSunCol,uAmb; uniform float uLit;
 ${LAMP_GLSL}
+/** Sunlight as this dust shows it. Snow scatters it about inside, so a cloud of powder looks white even in warm light. */
+vec3 sunTone(){ return ${SNOW ? 'mix(uSunCol,vec3(0.94,0.98,1.06)*dot(uSunCol,vec3(0.34,0.40,0.26)),0.62)*0.74' : 'uSunCol'}; }
+const float SHADE=${SNOW ? '1.75' : '1.0'};
 /** The colour of the sand it came from: golden in the dunes, paler by the sea, dark when damp. */
-vec3 sandTint(float beach,float wet){ vec3 c=mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach); return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
+vec3 sandTint(float beach,float wet){ vec3 c=${SNOW ? 'vec3(0.86,0.90,0.96)' : 'mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach)'}; return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
 const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
 export class Spray {
@@ -81,10 +85,10 @@ void main(){
 uniform sampler2D uNoise; varying vec2 u; varying vec4 vk; varying vec3 vs,vW;
 void main(){
   float r=length(u), t=vk.z, a, kind=floor(vk.x+0.5); vec3 col, amb=vec3(0.20,0.23,0.27)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)+lampLight(vW)*0.8;
-  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(uSunCol*uLit*0.24+amb); }
+  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(sunTone()*uLit*0.24+amb*SHADE); }
   else if(kind==4.0){ // a sheet: solid at first, then full of holes, then threads
     vec4 n=texture2D(uNoise,u*vec2(0.13,0.075)+vk.y*vec2(7.3,3.1)), f=texture2D(uNoise,u*vec2(0.42,0.20)+vk.y*vec2(2.7,9.1)); float body=n.g*0.55+f.a*0.45;
-    a=smoothstep(0.0,0.16,body-0.12-0.40*t-0.42*r*r)*smoothstep(1.0,0.75,r)*(1.0-t*t)*smoothstep(0.0,0.06,t)*0.70; col=sandTint(vs.x,vs.y)*(uSunCol*uLit*(0.05+0.33*smoothstep(0.30,0.72,f.a*0.6+n.g*0.4)+0.06*u.y)+amb*0.8);
+    a=smoothstep(0.0,0.16,body-0.12-0.40*t-0.42*r*r)*smoothstep(1.0,0.75,r)*(1.0-t*t)*smoothstep(0.0,0.06,t)*0.70; col=sandTint(vs.x,vs.y)*(sunTone()*uLit*(0.05+0.33*smoothstep(0.30,0.72,f.a*0.6+n.g*0.4)+0.06*u.y)+amb*0.8*SHADE);
   }
   else { float n=texture2D(uNoise,u*0.085+vk.y*vec2(7.3,3.1)).g, f=(1.0-t)*min(1.0,t*9.0); bool drop=kind==2.0;
     a=drop?0.85*(1.0-t)*(1.0-smoothstep(0.55,1.0,r)):0.20*f*smoothstep(1.0,0.1,r+(n-0.42)*2.6); col=vec3(0.92,0.955,0.975)*(uSunCol*uLit*0.235*(0.55+0.9*n)+amb); }
@@ -111,7 +115,7 @@ void main(){
   a*=smoothstep(-0.05,0.45,vW.y-vG); vec3 q=abs((uCarInv*vec4(vW,1.0)).xyz-vec3(0.0,0.35,0.0))-vec3(0.80,0.55,1.95); a*=0.35+0.65*smoothstep(0.0,0.35,length(max(q,0.0)));
   // Light: which way this lump faces, how much dust the sun crosses to reach it, and the glow when the sun is behind.
   float to=lumps(u+vL.xy*0.32); vec3 N=normalize(vec3(u*0.85+vL.xy*(n-to)*5.0,sqrt(1.0-r2)*0.9+0.15)); float sun=clamp(dot(N,vL)*0.62+0.42,0.0,1.0), glow=pow(max(-vL.z,0.0),3.0)*(1.0-d*0.6);
-  vec3 c=sandTint(vs.x,0.0)*1.04+0.02, light=uSunCol*uLit*(0.05+0.285*sun*sun+0.12*glow)+vec3(0.19,0.215,0.26)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)*(0.75+0.35*u.y)+lampLight(vW)*(0.45+0.8*n);
+  vec3 c=sandTint(vs.x,0.0)*1.04+0.02, light=sunTone()*uLit*(0.05+0.285*sun*sun+0.12*glow)+SHADE*vec3(0.19,0.215,0.26)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)*(0.75+0.35*u.y)+lampLight(vW)*(0.45+0.8*n);
   gl_FragColor=vec4(c*light*a,a);
 }`);
 
@@ -185,11 +189,12 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
         else { const s = R() * (0.5 + 1.6 * roll); vx = w.vel.x * (0.10 + 0.32 * U()) + rx * s; vz = w.vel.z * (0.10 + 0.32 * U()) + rz * s; vy = 0.25 + U() * (0.5 + 1.7 * roll); } // sand carried up and dropped by a rolling tyre
         this.fly(x, y0 + 0.03 + U() * 0.10, z, now - b, vx, vy, vz, life, size(), kind, beach, damp);
       } };
-      const work = 0.10 * ss(sp, 0.5, 4) + dig + slide * 1.2 + roll * 0.5;
+      const some = SNOW ? (1 - 0.86 * w.ice) * (1 - 0.6 * w.packed) : 1, cloud = SNOW ? some * (0.7 + 0.8 * w.soft) : 1; // ice gives up only shavings, the trail a little, deep snow a great deal
+      const work = (0.10 * ss(sp, 0.5, 4) + dig + slide * 1.2 + roll * 0.5) * some;
       heavy(owed(1, work * 900 * (1 - 0.45 * damp), 60), 0, GRAIN, () => 0.014 + 0.030 * U() * U() + damp * 0.012 * U(), 1.4);
-      heavy(owed(2, (0.05 * ss(sp, 0.5, 4) + dig * 0.8 + slide * 1.2 + roll * 0.30) * 85 * (1 - 0.6 * damp), 12), 0, SHEET, () => 0.22 + 0.34 * U() + 0.20 * Math.max(slide, dig), 0.85);
+      heavy(owed(2, (0.05 * ss(sp, 0.5, 4) + dig * 0.8 + slide * 1.2 + roll * 0.30) * 85 * some * (1 - 0.6 * damp), 12), 0, SHEET, () => 0.22 + 0.34 * U() + 0.20 * Math.max(slide, dig), 0.85);
       // Dust: the finest part, dragged along in the car's wake and left hanging.
-      for (let k = owed(3, (roll * 24 + dig * 17 + slide * 24) * dry, 5); k > 0; k--) {
+      for (let k = owed(3, (roll * 24 + dig * 17 + slide * 24) * dry * cloud, 5); k > 0; k--) {
         const b = back(), f = -dir * dig * (0.6 + 2.2 * U()), o = lat * 0.5 * slide * U(), drag = 0.18 + 0.30 * U();
         this.haze.add(x0 - w.vel.x * b + R() * 0.4, y0 + 0.12 + U() * 0.15, z0 - w.vel.z * b + R() * 0.4, now - b, w.vel.x * drag + forward.x * f + rx * o + R() * 0.9, 0.25 + 0.95 * U() * (0.4 + roll + dig), w.vel.z * drag + forward.z * f + rz * o + R() * 0.9, 1.5 + (1.4 + 1.8 * roll) * U(), 0.50 + 0.40 * U() + 0.30 * roll, DUST, beach, 0);
       }

@@ -1,9 +1,11 @@
 import { fbm, noise2 } from './noise';
+import { SNOW } from './place';
+import { snowParts } from './snowland';
 
 /** The shape of the land as plain numbers, without anything from three.js, so a worker can make it in the background. */
 
-/** Where the still waterline runs. */
-export const shoreZ = (x: number) => 60 + 14 * Math.sin(x * 0.011 + 0.6) + 7 * Math.sin(x * 0.027 + 2.1) + 2.5 * Math.sin(x * 0.071);
+/** Where the still waterline runs. The mountains have no sea, so there it is endlessly far away. */
+export const shoreZ = (x: number) => SNOW ? 1e5 : 60 + 14 * Math.sin(x * 0.011 + 0.6) + 7 * Math.sin(x * 0.027 + 2.1) + 2.5 * Math.sin(x * 0.071);
 
 /** The detailed play area: SIZE x SIZE metres, one height sample per metre. */
 export const SIZE = 640, X0 = -320, Z0 = -470;
@@ -17,6 +19,7 @@ export const CREST = 0.78, STOSS = 1.5, LEE1 = 1.32, LEE2 = 2.1;
 /** Ground split into parts: [everything but dunes, dune 1 phase, dune 1 height, dune 2 phase, dune 2 height]. */
 const PARTS = 5, part = new Float32Array(PARTS);
 function heightParts(x: number, z: number, out: Float32Array, o = 0) {
+  if (SNOW) return snowParts(x, z, out, o);
   const s = z - shoreZ(x), p = -s; let h: number;
   if (s >= 0) h = s < 110 ? -0.05 * s - 0.0002 * s * s : Math.max(-22, -7.92 - (s - 110) * 0.09);
   else {

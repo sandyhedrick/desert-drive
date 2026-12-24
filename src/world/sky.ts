@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SNOW } from './place';
 import { FOG_DENSITY, shared, SKY_GLSL } from './shared';
 
 function dome(ground: string, full: boolean) {
@@ -13,8 +14,20 @@ vec3 stars(vec3 d){ // one star at most in each small cell of the sky
     c+=b*smoothstep(k==0?0.13:0.20,0.0,s)*mix(vec3(1.0,0.82,0.64),vec3(0.72,0.84,1.0),h3(i+7.9)); } }
   float band=exp(-pow(dot(d,normalize(vec3(0.55,0.42,-0.72)))*3.2,2.0)); return c*(0.8+0.8*band)+vec3(0.020,0.022,0.032)*band; // a hint of the Milky Way
 }
-void main(){
-  vec3 d=normalize(vD), c=skyColor(d);
+${full && SNOW ? `uniform sampler2D uNoise; uniform float uAurora;
+/** Northern lights: curtains hanging high up, cut by the line of sight at many heights. Green below, violet at the top, with rays running along them. */
+vec3 aurora(vec3 d){
+  vec3 sum=vec3(0.0); vec2 q=d.xz/(d.y+0.06); float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+  for(int i=0;i<26;i++){
+    float s=(float(i)+j)/26.0; vec2 p=q*(1.0+0.35*s+1.9*s*s); float x=dot(p,vec2(0.94,0.34)), z=dot(p,vec2(0.34,-0.94)), T=uTime;
+    float fold=0.55*sin(x*0.55+T*0.021)+0.30*sin(x*1.25-T*0.034+1.0)+0.55*(textureLod(uNoise,vec2(x*0.030+T*0.0012,0.21),0.0).g-0.5)*2.0; float g=0.0;
+    for(int k=0;k<3;k++){ float K=float(k), l=z-(0.95+K*(0.95+0.45*K)+fold*(0.9+0.25*K)+0.25*sin(x*0.8+K*2.0)), e=l/(0.075+0.055*K); g+=exp(-e*e)*(1.0-0.14*K)*(0.30+0.70*smoothstep(0.30,0.60,textureLod(uNoise,vec2(x*0.022-T*0.0016,0.43+K*0.17),0.0).g)); }
+    float ray=0.45+1.9*smoothstep(0.32,0.75,textureLod(uNoise,vec2(x*0.95+T*0.008,0.77),0.0).g*0.5+textureLod(uNoise,vec2(x*0.30-T*0.005,0.13),0.0).g*0.5);
+    sum+=g*ray*smoothstep(0.0,0.07,s)*exp(-s*2.2)*mix(mix(vec3(0.10,1.0,0.42),vec3(0.06,0.72,0.62),smoothstep(0.12,0.45,s)),vec3(0.52,0.16,0.80),smoothstep(0.35,0.85,s));
+  }
+  return sum*0.27*smoothstep(0.02,0.16,d.y);
+}\n` : ''}void main(){
+  vec3 d=normalize(vD), c=skyColor(d);${full && SNOW ? ' if(uAurora>0.01&&d.y>0.03) c+=aurora(d)*uAurora;' : ''}
 ${full ? `
   float m=dot(d,uMoon), clear=smoothstep(0.0,0.10,d.y); c+=stars(d)*uNight*clear*smoothstep(0.9997,0.996,m);
   c+=vec3(0.30,0.38,0.55)*uNight*(0.20*pow(max(m,0.0),24.0)+0.55*pow(max(m,0.0),700.0));
@@ -29,10 +42,10 @@ ${full ? `
 }
 
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-  scene.add(dome('vec3(0.74,0.70,0.62)', true));
+  scene.add(dome(SNOW ? 'vec3(0.62,0.70,0.82)' : 'vec3(0.74,0.70,0.62)', true));
   const fog = new THREE.FogExp2(0, FOG_DENSITY); scene.fog = fog;
   // Ambient light comes from the same sky, with warm light bounced up off the sand. It is redrawn as the light changes.
-  const env = new THREE.Scene(); env.add(dome('vec3(0.46,0.32,0.19)', false));
+  const env = new THREE.Scene(); env.add(dome(SNOW ? 'vec3(0.46,0.53,0.66)' : 'vec3(0.46,0.32,0.19)', false));
   const gen = new THREE.PMREMGenerator(renderer); let map: THREE.WebGLRenderTarget | null = null, shown = new THREE.Color(-1, 0, 0), wait = 0;
 
   const sun = new THREE.DirectionalLight();
@@ -42,7 +55,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   /** Match the lamps, haze and ambient light to the clock. */
   const relight = (dt: number) => {
     // After sunset the sky alone would leave the ground almost black; lift it the way eyes do.
-    const sky = (shared.uSkyH.value.g + shared.uSkyZ.value.g) / 1.19; scene.environmentIntensity = 0.74 * THREE.MathUtils.clamp(shared.uAmb.value.g / sky, 1, 1.7);
+    const sky = (shared.uSkyH.value.g + shared.uSkyZ.value.g) / 1.19; scene.environmentIntensity = (SNOW ? 0.56 : 0.74) * THREE.MathUtils.clamp(shared.uAmb.value.g / sky, 1, 1.7);
     const c = shared.uSunCol.value, k = Math.max(c.r, c.g, c.b, 1e-4); sun.color.setRGB(c.r / k, c.g / k, c.b / k); sun.intensity = k; fog.color.copy(shared.uFogCol.value);
     const a = shared.uSkyH.value, z = shared.uSkyZ.value, moved = (Math.abs(a.r - shown.r) + Math.abs(a.g - shown.g) + Math.abs(z.b - shown.b)) / (a.r + a.g + z.b); wait -= dt;
     if (moved > 0.02 && wait <= 0) { shown.setRGB(a.r, a.g, z.b); wait = 0.12; const old = map; map = gen.fromScene(env, 0, 0.1, 10); scene.environment = map.texture; old?.dispose(); }

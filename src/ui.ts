@@ -1,5 +1,6 @@
 import { CARS, carById } from './car/cars';
 import type { Settings } from './settings';
+import { SNOW } from './world/place';
 
 const I = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
@@ -18,10 +19,10 @@ export class Toolbar {
   constructor(act: Actions, private settings: Settings) {
     const bar = document.createElement('nav'); bar.id = 'tools'; bar.setAttribute('aria-label', 'Game controls'); const touch = 'touch' in window && matchMedia('(pointer: coarse)').matches;
     const add = (id: string, icon: string, name: string, key: string, run: () => void, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = cls; b.innerHTML = icon; b.setAttribute('aria-label', name); b.dataset.tip = touch ? name : `${name} (${key})`; b.addEventListener('click', () => { run(); if (!b.dataset.open) b.blur(); }); bar.append(b); return b; };
-    add('bview', ICONS.view, 'Change camera', 'C', act.view); add('btime', ICONS.time, 'Next time of day', 'N', act.time); this.lamp = add('blamp', ICONS.lights, 'Lights', 'L', act.lights); add('bstorm', ICONS.storm, 'Call a sandstorm', 'T', act.storm); add('breset', ICONS.reset, 'Reset the car', 'R', act.reset);
+    add('bview', ICONS.view, 'Change camera', 'C', act.view); add('btime', ICONS.time, 'Next time of day', 'N', act.time); this.lamp = add('blamp', ICONS.lights, 'Lights', 'L', act.lights); add('bstorm', ICONS.storm, SNOW ? 'Call a snowstorm' : 'Call a sandstorm', 'T', act.storm); add('breset', ICONS.reset, 'Reset the car', 'R', act.reset);
     add('bkeys', ICONS.keys, 'Controls', 'H', () => this.help(), 'keys'); add('gear', ICONS.set, 'Settings', 'O', () => settings.toggle());
     this.sheet.id = 'keys'; this.sheet.className = 'panel'; this.sheet.setAttribute('aria-label', 'Controls');
-    this.sheet.innerHTML = `<header><h2>Controls</h2>${CLOSE}</header><dl class="keys">${row('Drive', k('W', 'A', 'S', 'D'))}${row('Handbrake', k('Space'))}${row('Look around', 'Drag')}${row('Zoom', 'Scroll')}${row('Change camera', k('C'))}${row('Next time of day', k('N'))}${row('Lights', k('L'))}${row('Call a sandstorm', k('T'))}${row('Reset the car', k('R'))}${row('Mute', k('M'))}${row('Settings', k('O'))}</dl><dl class="thumbs">${row('Steer', 'Slide your left thumb')}${row('Drive', 'Gas and Brake, right thumb')}${row('Look around', 'Drag the view')}${row('Zoom', 'Pinch')}${row('Camera, time, lights, storm, reset', 'Top row')}</dl>`;
+    this.sheet.innerHTML = `<header><h2>Controls</h2>${CLOSE}</header><dl class="keys">${row('Drive', k('W', 'A', 'S', 'D'))}${row('Handbrake', k('Space'))}${row('Look around', 'Drag')}${row('Zoom', 'Scroll')}${row('Change camera', k('C'))}${row('Next time of day', k('N'))}${row('Lights', k('L'))}${row(SNOW ? 'Call a snowstorm' : 'Call a sandstorm', k('T'))}${row('Reset the car', k('R'))}${row('Mute', k('M'))}${row('Settings', k('O'))}</dl><dl class="thumbs">${row('Steer', 'Slide your left thumb')}${row('Drive', 'Gas and Brake, right thumb')}${row('Look around', 'Drag the view')}${row('Zoom', 'Pinch')}${row('Camera, time, lights, storm, reset', 'Top row')}</dl>`;
     document.body.append(bar, this.sheet); settings.dialog(this.sheet);
     document.querySelectorAll<HTMLElement>('#links [data-open]').forEach((b) => b.addEventListener('click', () => (b.dataset.open === 'keys' ? this.help() : settings.toggle())));
   }
@@ -29,6 +30,7 @@ export class Toolbar {
   lit(on: boolean) { const v = String(on); if (this.lamp.getAttribute('aria-pressed') !== v) this.lamp.setAttribute('aria-pressed', v); }
 }
 
+const HOUR = SNOW ? 'desert-drive-hour-snow' : 'desert-drive-hour', POOL = SNOW ? ['#46527a', '#34557e', '#4a4070', '#0a1424'] : ['#54465f', '#3c5b73', '#6b3436', '#0c1220'];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Loading progress, 0 to 1: the sun goes down behind the horizon. Waits for the picture to be drawn before the next heavy step. */
 export async function progress(done: number, doing: string) {
@@ -42,9 +44,12 @@ export class Lobby {
   private title: HTMLElement | null = null; private about: HTMLElement | null = null;
   constructor(private light: (hour: number) => void, start: () => void, car: string, choose: (id: string) => void) {
     if (CARS.length > 1) this.garage(car, choose);
-    try { const h = Number(localStorage.getItem('desert-drive-hour')); if ([7.8, 16, 18.3, 21.5].includes(h)) this.hour = h; } catch { /* private browsing */ }
+    // The mountains open in late afternoon, when the low sun is still on the snow.
+    const noon = SNOW ? 16.8 : 16; if (SNOW) { document.querySelector<HTMLInputElement>('#times input[value="16"]')!.value = '16.8'; this.hour = noon; }
+    document.querySelectorAll('#places a')[SNOW ? 1 : 0].setAttribute('aria-current', 'page');
+    try { const h = Number(localStorage.getItem(HOUR)); if ([7.8, noon, 18.3, 21.5].includes(h)) this.hour = h; } catch { /* private browsing */ }
     const box = document.getElementById('times')!; box.querySelector<HTMLInputElement>(`input[value="${this.hour}"]`)!.checked = true; this.tint();
-    box.addEventListener('change', (e) => { this.hour = Number((e.target as HTMLInputElement).value); this.tint(); this.light(this.hour); try { localStorage.setItem('desert-drive-hour', String(this.hour)); } catch { /* private browsing */ } });
+    box.addEventListener('change', (e) => { this.hour = Number((e.target as HTMLInputElement).value); this.tint(); this.light(this.hour); try { localStorage.setItem(HOUR, String(this.hour)); } catch { /* private browsing */ } });
     // Keys used to move around the lobby must not start the game; letters still do.
     document.getElementById('dock')!.addEventListener('keydown', (e) => { if (/^(Arrow|Space|Enter|Tab)/.test(e.code)) e.stopPropagation(); }); this.go.addEventListener('click', start);
   }
@@ -60,9 +65,9 @@ export class Lobby {
   }
   /** Follow a choice made in Settings. */
   sync: (id: string) => void = () => {};
-  private car(id: string) { const c = carById(id); this.title!.textContent = c.name; this.about!.textContent = c.about; }
+  private car(id: string) { const c = carById(id); this.title!.textContent = c.name; this.about!.textContent = SNOW ? c.snow : c.about; }
   /** The title sits in a pool of deeper sky colour, a different one for each time of day. */
-  private tint() { this.root.style.setProperty('--sky', this.hour < 12 ? '#54465f' : this.hour < 17 ? '#3c5b73' : this.hour < 20 ? '#6b3436' : '#0c1220'); this.root.classList.toggle('pool', this.hour > 17); }
+  private tint() { this.root.style.setProperty('--sky', POOL[this.hour < 12 ? 0 : this.hour < 17 ? 1 : this.hour < 20 ? 2 : 3]); this.root.classList.toggle('pool', this.hour > 17); }
   ready() { document.getElementById('dock')!.inert = false; this.root.classList.add('ready'); this.go.focus({ preventScroll: true }); }
   leave(now: boolean) { document.getElementById('dock')!.inert = true; document.body.classList.remove('intro'); this.root.classList.add('gone'); this.go.blur(); setTimeout(() => this.root.remove(), now || still ? 0 : 900); }
 }

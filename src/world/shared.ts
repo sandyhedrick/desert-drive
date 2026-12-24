@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { SNOW } from './place';
 
-/** Haze on a clear day; storms thicken it. */
-export const FOG_DENSITY = 0.0025;
+/** Haze on a clear day; storms thicken it. Mountain air is clearer. */
+export const FOG_DENSITY = SNOW ? 0.00085 : 0.0025;
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), rgb = () => ({ value: new THREE.Color() });
 
 /** Uniform objects shared by every shader that needs to agree on the world. daylight.ts sets the light and sky ones. */
@@ -16,7 +17,7 @@ export const shared = {
   /** Light from the whole sky, 1 in the afternoon. */
   uAmb: rgb(),
   /** Towards the sun itself, even when it has set; the moon; how much of the stars shows. */
-  uSolar: v3(0, 1, 0), uMoon: v3(0, 1, 0), uNight: { value: 0 },
+  uSolar: v3(0, 1, 0), uMoon: v3(0, 1, 0), uNight: { value: 0 }, /** strength of the northern lights */ uAurora: { value: 0 },
   /** A shooting star: where its head is and how bright, and where its trail ends. */
   uMeteor: { value: new THREE.Vector4() }, uMeteorTail: v3(),
   /** Sky colours: near the horizon, overhead, around the sun, and the glare right beside it. */

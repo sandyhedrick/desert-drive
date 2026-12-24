@@ -30,7 +30,7 @@ function toGeo([P, N, C, S]: number[][]) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('sway', new THREE.Float32BufferAttribute(S, 1));
   g.computeBoundingSphere(); return g;
 }
-function grassGeometry(seed: number, dry: number) {
+export function grassGeometry(seed: number, dry: number) {
   const r = rng(seed), o: number[][] = [[], [], [], []];
   const g0 = new THREE.Color(0.16, 0.13, 0.06), g1 = new THREE.Color(0.30, 0.31, 0.13).lerp(new THREE.Color(0.55, 0.42, 0.21), dry);
   for (let i = 0; i < 46; i++) {
@@ -90,7 +90,7 @@ function palmGeometry(seed: number) {
   return mergeGeometries([...trunk, toGeo([P, N, C, S])])!;
 }
 
-function plantMaterial(amount: number) {
+export function plantMaterial(amount: number) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.uTime; sh.uniforms.uWind = shared.uWind;
@@ -104,7 +104,7 @@ transformed.xz+=vec2(0.8,-0.6)*sway*${amount.toFixed(3)}*(gust+(0.12+0.45*uWind.
   return m;
 }
 
-function rockGeometry(s: RockShape) {
+export function rockGeometry(s: RockShape) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(s.col, 3));
   return g.setIndex(new THREE.BufferAttribute(s.idx, 1));
 }
