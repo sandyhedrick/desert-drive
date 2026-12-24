@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Mist } from '../fx/mist';
 import { Rain } from '../fx/rain';
 import { floorMaterial } from './forestfloor';
-import { EMBERS, HOME, NOOK, OAK } from './forestland';
+import { BRIDGE, EMBERS, HOME, NOOK, OAK } from './forestland';
 import { buildRiver } from './river';
 import { rockGeometry } from './scatter';
 import { shared } from './shared';
@@ -20,7 +20,7 @@ const ss = THREE.MathUtils.smoothstep;
 /** A quiet, misty wood with a muddy track, a river and a waterfall. */
 export const forest: World = {
   words: ['Letting the river run', 'Growing the forest', 'Waking the birds'],
-  home: { x: HOME.x, z: HOME.z, yaw: HOME.yaw + Math.PI }, yaw: 3.45,
+  home: { x: HOME.x, z: HOME.z, yaw: Math.atan2(BRIDGE.x - HOME.x, BRIDGE.z - HOME.z) - 0.035 /* straight ahead leads over the bridge */ }, yaw: 3.45,
   low: { pitch: 0.12, dist: 15.5, aim: 2.0 },
   // Up the river, past the treehouse to the waterfall.
   scenic: () => 3.42,

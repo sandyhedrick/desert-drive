@@ -9,7 +9,7 @@ import { groundAt, SIZE, WIND, X0, Z0 } from '../world/terrain';
  * Sand, dust and water thrown up by the wheels. Each particle is written once, when it is born; the graphics card
  * works out where it is from its age, so thousands cost the processor almost nothing.
  */
-const DUST = 0, GRAIN = 1, DROP = 2, MIST = 3, SHEET = 4;
+const DUST = 0, GRAIN = 1, DROP = 2, MIST = 3, SHEET = 4, /** a torn sheet of water, forest only */ WATER = 5;
 const ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 
 /** A ring of particles sharing one draw call. Only the part written since the last frame is sent to the graphics card. */
@@ -41,7 +41,7 @@ float groundH(vec2 p){ return textureLod(uHeight,(p-vec2(${X0.toFixed(1)},${Z0.t
 vec3 flight(float kind,float t){
   if(kind==0.0){ vec3 w=vec3(${WIND.x.toFixed(2)},0.0,${WIND.y.toFixed(2)})*(0.35+3.2*uWind.x*uWind.x+3.0*uWind.z); float k=2.1; vec3 p=pa.xyz+w*max(t-0.35,0.0)*smoothstep(0.35,1.6,t)+pb.xyz*(1.0-exp(-k*t))/k; p.y+=0.10*t; return p; }
   if(kind==3.0){ float k=2.3, e=(1.0-exp(-k*t))/k; return pa.xyz+pb.xyz*e+vec3(1.2,-2.5,-0.9)*(t-e)/k; }
-  float k=kind==4.0?1.3:0.5, e=(1.0-exp(-k*t))/k; return vec3(pa.x+pb.x*e,pa.y+pb.y*t-4.9*t*t,pa.z+pb.z*e);
+  float k=kind==4.0?1.3:kind==5.0?0.9:0.5, e=(1.0-exp(-k*t))/k; return vec3(pa.x+pb.x*e,pa.y+pb.y*t-4.9*t*t,pa.z+pb.z*e);
 }`;
 const TINT = /* glsl */ `
 uniform vec3 uSunCol,uAmb; uniform float uLit;
@@ -50,11 +50,11 @@ ${LAMP_GLSL}
 vec3 sunTone(){ return ${SNOW ? 'mix(uSunCol,vec3(0.94,0.98,1.06)*dot(uSunCol,vec3(0.34,0.40,0.26)),0.62)*0.74' : 'uSunCol'}; }
 const float SHADE=${SNOW ? '1.75' : '1.0'};
 /** The colour of the sand it came from: golden in the dunes, paler by the sea, dark when damp. */
-vec3 sandTint(float beach,float wet){ vec3 c=${SNOW ? 'vec3(0.86,0.90,0.96)' : FOREST ? 'vec3(0.200,0.135,0.082)' : 'mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach)'}; return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
+vec3 sandTint(float beach,float wet){ vec3 c=${SNOW ? 'vec3(0.86,0.90,0.96)' : FOREST ? 'vec3(0.158,0.120,0.084)' : 'mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach)'}; return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
 const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
 export class Spray {
-  mesh = new THREE.Group(); private solid: Pool; private haze: Pool; private carry = new Float32Array(16); private air = [0, 0, 0, 0]; private px = { value: 0.001 }; private lit = { value: 1 };
+  mesh = new THREE.Group(); private solid: Pool; private haze: Pool; private carry = new Float32Array(16); private air = [0, 0, 0, 0]; /** in the forest: metres each wheel has rolled since it last left a ring on the water, whether it was in water, and how long it still drips */ private rings = [9, 9, 9, 9]; private inWater = [false, false, false, false]; private drip = [0, 0, 0, 0]; private wake = 0; private px = { value: 0.001 }; private lit = { value: 1 };
 
   private amount = 1; private shadow!: THREE.Mesh;
   /** How many particles, 0-1, and whether the dust throws a shadow. */
@@ -73,10 +73,10 @@ void main(){
   float t=uTime-pa.w, life=pb.w, kind=floor(pc.y), seed=fract(pc.y); u=position.xy*2.0; vk=vec4(kind,seed,t/life,1.0); vs=vec3(pc.zw,0.0); vW=pa.xyz;
   if(t<0.0||t>=life){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
   vec3 p=flight(kind,t); vW=p; vec4 m=viewMatrix*vec4(p,1.0);
-  if(kind==1.0||kind==4.0){
-    vec4 q=viewMatrix*vec4(flight(kind,max(t-(kind==1.0?0.020:0.035),0.0)),1.0); vec2 d=m.xy-q.xy; float l=length(d); d=l>1e-4?d/l:vec2(0.0,1.0); vec2 n=vec2(-d.y,d.x);
-    float w=pc.x, fine=-m.z*uPx*1.15; if(kind==4.0) w*=0.55+1.9*sqrt(t/life); else { vk.w=min(1.0,w/fine); w=max(w,fine); } // never thinner than a pixel, only fainter
-    m.xy+=d*position.y*(w*(kind==4.0?1.25:1.0)+l)+n*position.x*w;
+  if(kind==1.0||kind==4.0${FOREST ? '||kind==2.0||kind==5.0' : ''}){
+    vec4 q=viewMatrix*vec4(flight(kind,max(t-(kind==1.0?${FOREST ? '0.008' : '0.020'}:${FOREST ? 'kind==2.0?0.004+0.011*seed:' : ''}0.035),0.0)),1.0); vec2 d=m.xy-q.xy; float l=length(d); d=l>1e-4?d/l:vec2(0.0,1.0); vec2 n=${FOREST ? 'vec2(d.y,-d.x)' : 'vec2(-d.y,d.x)'};
+    float w=pc.x, fine=-m.z*uPx*1.15; if(kind==4.0) w*=0.55+1.9*sqrt(t/life); ${FOREST ? 'else if(kind==5.0){ w*=0.40+1.75*sqrt(t/life); }' : ''} else { vk.w=min(1.0,w/fine); w=max(w,fine); } // never thinner than a pixel, only fainter
+    m.xy+=d*position.y*(w*(kind==4.0?1.25:${FOREST ? 'kind==5.0?1.9:' : ''}1.0)+l)+n*position.x*w;
   } else {
     float s=kind==3.0?pc.x*(1.0+1.6*sqrt(t/life)):pc.x, a=seed*6.283, c=cos(a), i=sin(a); m.xy+=mat2(c,i,-i,c)*position.xy*s; m.z+=min(s*0.35,0.8);
   }
@@ -85,12 +85,18 @@ void main(){
 uniform sampler2D uNoise; varying vec2 u; varying vec4 vk; varying vec3 vs,vW;
 void main(){
   float r=length(u), t=vk.z, a, kind=floor(vk.x+0.5); vec3 col, amb=vec3(0.20,0.23,0.27)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)+lampLight(vW)*0.8;
-  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(sunTone()*uLit*0.24+amb*SHADE); }
+  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(sunTone()*uLit*${FOREST ? '0.13' : '0.24'}+amb*SHADE); }
   else if(kind==4.0){ // a sheet: solid at first, then full of holes, then threads
     vec4 n=texture2D(uNoise,u*vec2(0.13,0.075)+vk.y*vec2(7.3,3.1)), f=texture2D(uNoise,u*vec2(0.42,0.20)+vk.y*vec2(2.7,9.1)); float body=n.g*0.55+f.a*0.45;
     a=smoothstep(0.0,0.16,body-0.12-0.40*t-0.42*r*r)*smoothstep(1.0,0.75,r)*(1.0-t*t)*smoothstep(0.0,0.06,t)*0.70; col=sandTint(vs.x,vs.y)*(sunTone()*uLit*(0.05+0.33*smoothstep(0.30,0.72,f.a*0.6+n.g*0.4)+0.06*u.y)+amb*0.8*SHADE);
   }
-  else { float n=texture2D(uNoise,u*0.085+vk.y*vec2(7.3,3.1)).g, f=(1.0-t)*min(1.0,t*9.0); bool drop=kind==2.0;
+${FOREST ? `else if(kind==5.0){ // a sheet of water: whole for a moment, then holes open in it, then only threads and beads are left
+    vec2 o=vk.y*vec2(7.3,3.1), q=u*vec2(1.0,0.72); q+=(texture2D(uNoise,q*0.10+o).ga-0.5)*0.55; float n=texture2D(uNoise,q*0.070+o).g, f=texture2D(uNoise,q*0.21+o*2.1).g, g=texture2D(uNoise,q*0.46-o).a, lace=1.0-smoothstep(0.03,0.17+0.05*g,min(texture2D(uNoise,q*0.105+o*1.7).b,texture2D(uNoise,q*0.23-o).b+0.05));
+    float body=n*0.40+f*0.36+g*0.24, left=body-0.33-0.40*t-0.26*r*r, film=smoothstep(0.0,0.05,left), rim=film*smoothstep(0.11,0.02,left), web=lace*smoothstep(-0.16,0.02,left)*smoothstep(0.30,0.55,g+0.3*(1.0-t));
+    a=max(film*(0.34-0.16*t)+rim*0.34,web*(0.72-0.30*t))*smoothstep(1.0,0.75,r)*(1.0-t*t*t)*smoothstep(0.0,0.05,t);
+    vec3 base=mix(mix(vec3(0.62,0.70,0.72),vec3(0.215,0.163,0.112),vs.y),mix(vec3(0.95),vec3(0.56,0.51,0.44),vs.y),clamp(max(web,rim)*0.75+0.35*(g-0.4),0.0,1.0)); col=base*(uSunCol*uLit*0.125*(0.45+0.9*g)+amb*1.05)+uSunCol*uLit*0.05*smoothstep(0.66,0.74,g)*film; }
+  else if(kind==2.0){ a=(0.35+0.45*vk.y)*vk.w*(1.0-smoothstep(0.45,1.0,r))*(1.0-t*t); col=mix(vec3(0.90,0.94,0.96),vec3(0.36,0.29,0.215),vs.y)*(uSunCol*uLit*0.120*(0.4+0.9*vk.y)+amb)+vec3(0.10)*uSunCol*uLit*smoothstep(0.35,0.0,length(u-vec2(-0.2,0.35))); }
+  ` : ''}else { float n=texture2D(uNoise,u*0.085+vk.y*vec2(7.3,3.1)).g, f=(1.0-t)*min(1.0,t*9.0); bool drop=kind==2.0;
     a=drop?0.85*(1.0-t)*(1.0-smoothstep(0.55,1.0,r)):0.20*f*smoothstep(1.0,0.1,r+(n-0.42)*2.6); col=vec3(0.92,0.955,0.975)*(uSunCol*uLit*0.235*(0.55+0.9*n)+amb); }
   if(r>1.0||a<0.004) discard; gl_FragColor=vec4(col*a,a);
 }`);
@@ -133,7 +139,7 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
 
   /** Throw one particle. Heavy ones end where they meet the ground, worked out here from their arc. */
   private fly(x: number, y: number, z: number, born: number, vx: number, vy: number, vz: number, life: number, size: number, kind: number, beach: number, wet: number) {
-    if (kind === GRAIN || kind === SHEET) { const k = kind === SHEET ? 1.3 : 0.5; let h = groundAt(x, z), t = life; for (let i = 0; i < 2; i++) { t = (vy + Math.sqrt(Math.max(0, vy * vy + 19.6 * (y - h)))) / 9.8; const e = (1 - Math.exp(-k * t)) / k; h = groundAt(x + vx * e, z + vz * e); } life = Math.min(life, Math.max(t, 0.06)); }
+    if (kind === GRAIN || kind === SHEET || (FOREST && (kind === DROP || kind === WATER))) { const k = kind === SHEET ? 1.3 : kind === WATER ? 0.9 : 0.5; let h = groundAt(x, z), t = life; for (let i = 0; i < 2; i++) { t = (vy + Math.sqrt(Math.max(0, vy * vy + 19.6 * (y - h)))) / 9.8; const e = (1 - Math.exp(-k * t)) / k; h = groundAt(x + vx * e, z + vz * e); } life = Math.min(life, Math.max(t, 0.06)); }
     this.solid.add(x, y, z, born, vx, vy, vz, life, size, kind, beach, wet);
   }
 
@@ -142,6 +148,18 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
     const now = shared.uTime.value, U = Math.random, few = this.amount;
     for (let k = 0; k < 46 * size * few; k++) { const a = U() * 6.283, v = (0.4 + 1.9 * U()) * (0.5 + 0.5 * size); this.fly(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, now, vx * U() + Math.cos(a) * v, (1.0 + 3.0 * U()) * (0.45 + 0.55 * size), vz * U() + Math.sin(a) * v, 0.9, 0.035 + U() * 0.075, DROP, 0, 0); }
     for (let k = 0; k < 10 * size * few; k++) { const a = U() * 6.283, v = 0.9 * U(); this.fly(x, y + 0.1, z, now, vx * 0.6 + Math.cos(a) * v, 0.9 + 1.2 * U() * size, vz * 0.6 + Math.sin(a) * v, 0.8, 0.5 + 0.5 * U(), MIST, 0, 0); }
+  }
+
+  /** Water pushed aside by a tyre: sheets thrown out low to the side that tear into threads, beads flying further, and rings left on the puddle. */
+  private wade(i: number, w: WheelState, f: THREE.Vector3, sp: number, dt: number, owed: (slot: number, rate: number, most: number) => number) {
+    const U = Math.random, R = () => U() - 0.5, now = shared.uTime.value, few = this.amount, murk = clamp(0.25 + w.mud, 0, 1) * (w.mud > 0.1 ? 1 : 0.15), side = i % 2 ? -1 : 1, sx = f.z * side, sz = -f.x * side, go = Math.min(1, sp / 9), y = w.pos.y + w.water * 0.8, much = Math.min(1, 0.45 + w.water * 4), front = i < 2 ? 1 : 0.55;
+    const sheet = (b: number, hard: number) => { const out = (1.0 + (0.20 + 0.20 * U()) * sp) * hard, up = (0.55 + (0.10 + 0.17 * U()) * sp) * hard, on = 0.10 + 0.42 * U(); this.fly(w.pos.x - w.vel.x * b + sx * (0.12 + 0.1 * U()), y, w.pos.z - w.vel.z * b + sz * (0.12 + 0.1 * U()), now - b, w.vel.x * on + sx * out + R() * 0.6, up, w.vel.z * on + sz * out + R() * 0.6, 0.85, (0.16 + 0.22 * U()) * (0.6 + 0.6 * go), WATER, 0, murk); };
+    const bead = (b: number, hard: number) => { const q = U(), out = (0.5 + (0.08 + 0.42 * q) * sp) * hard, up = (0.5 + (0.06 + 0.30 * U()) * sp) * hard, on = 0.05 + 0.60 * U(); this.fly(w.pos.x - w.vel.x * b + sx * 0.12, y, w.pos.z - w.vel.z * b + sz * 0.12, now - b, w.vel.x * on + sx * out + R() * 1.3, up, w.vel.z * on + sz * out + R() * 1.3, 1.3, 0.007 + 0.036 * U() ** 3, DROP, 0, murk); };
+    if (!this.inWater[i] && sp > 1) { const hard = 1.15 * front; for (let k = 0; k < 26 * go * few; k++) sheet(U() * 0.03, hard * (0.7 + 0.5 * U())); for (let k = 0; k < 110 * go * few; k++) bead(U() * 0.03, hard * (0.7 + 0.6 * U())); this.rings[i] = 9; }
+    this.inWater[i] = true; this.drip[i] = 0.7;
+    for (let k = owed(0, go * 80 * much * front, 8); k > 0; k--) sheet(U() * dt, 1); for (let k = owed(1, go * 340 * much * front, 50); k > 0; k--) bead(U() * dt, 1);
+    for (let k = owed(2, go * go * (w.mud > 0.1 ? 1.5 : 9), 4); k > 0; k--) this.fly(w.pos.x + sx * 0.3, y + 0.2, w.pos.z + sz * 0.3, now, w.vel.x * 0.35 + sx * (1 + 0.2 * sp), 0.5 + 0.12 * sp, w.vel.z * 0.35 + sz * (1 + 0.2 * sp), 0.9, 0.5 + U() * 0.5, MIST, 0, 0);
+    this.rings[i] += sp * dt; if (this.rings[i] > 0.75 && w.mud > 0.1) { this.rings[i] = 0; shared.uWake.value[this.wake].set(w.pos.x, w.pos.z, now, 0.25 + 0.75 * go); this.wake = (this.wake + 1) % 16; shared.uWakeLast.value = now; }
   }
 
   /** How much sun reaches the dust: less when a dune stands in the way or the sun is low. */
@@ -172,12 +190,16 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
       }
       if (sp < 0.4 && w.spin < 1) return;
 
+      if (FOREST) {
+        if (w.water > 0.02) { this.wade(i, w, forward, sp, dt, owed); return; }
+        this.inWater[i] = false; if (this.drip[i] > 0 && sp > 1.5) { this.drip[i] -= dt; for (let k = owed(0, 110 * this.drip[i] * Math.min(1, sp / 8), 8); k > 0; k--) this.fly(x0 - forward.x * 0.3 + R() * 0.2, y0 + 0.12 + 0.3 * U(), z0 - forward.z * 0.3 + R() * 0.2, now, w.vel.x * 0.35 * U() + R(), 0.8 + 0.16 * sp * U(), w.vel.z * 0.35 * U() + R(), 1.1, 0.007 + 0.014 * U() * U(), DROP, 0, 0.7); } // wet tyres fling the rest off behind them
+      }
       if (w.water > 0.02) {
         const rate = Math.min(1, sp / 9 + w.spin * 0.05) * 190;
         for (let k = 0, n = owed(0, rate, 30); k < n; k++) {
           const x = x0 + R() * 0.3, z = z0 + R() * 0.3, y = y0 + 0.05 + w.water, out = (i % 2 ? -1 : 1) * (0.8 + U() * 0.30 * sp), ox = forward.z * out, oz = -forward.x * out, up = 0.9 + U() * Math.min(5, 0.36 * sp);
-          if (k % (FOREST ? 10 : 4)) this.fly(x, y + 0.1, z, now, w.vel.x * 0.45 + ox + R() * 1.5, up, w.vel.z * 0.45 + oz + R() * 1.5, 0.9, (0.05 + U() * 0.11) * (FOREST ? 0.42 : 1), DROP, 0, 0);
-          else if (!FOREST || w.mud < 0.1) this.fly(x, y + 0.15, z, now, w.vel.x * 0.35 + ox * 0.7, up * 0.55, w.vel.z * 0.35 + oz * 0.7, 0.75, 0.5 + U() * 0.5, MIST, 0, 0);
+          if (k % 4) this.fly(x, y + 0.1, z, now, w.vel.x * 0.45 + ox + R() * 1.5, up, w.vel.z * 0.45 + oz + R() * 1.5, 0.9, 0.05 + U() * 0.11, DROP, 0, 0);
+          else this.fly(x, y + 0.15, z, now, w.vel.x * 0.35 + ox * 0.7, up * 0.55, w.vel.z * 0.35 + oz * 0.7, 0.75, 0.5 + U() * 0.5, MIST, 0, 0);
         }
         return;
       }

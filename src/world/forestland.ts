@@ -49,10 +49,10 @@ export function path(x: number, z: number) { if (x < 10 || x > 110 || z < -420 |
 /** Where the car waits in the lobby. */
 export const HOME = beside(-1.235, 0.2);
 
-/** Puddles lying in the ruts: middle, half length along the track, half width. */
+/** Puddles lying in the ruts: middle, half length along the track, half width. There is at most one in each sixtieth of the loop, its `slot`. */
 export const PUDDLES = (() => {
-  const r = rng(31), out: { x: number; z: number; s: number; c: number; l: number; w: number }[] = [];
-  for (let i = 0; i < 60; i++) { const a = -Math.PI + (i + r() * 0.8) / 60 * 6.2832; if (Math.abs(a - BRIDGE_A) < 0.13 || Math.abs(a - FORD_A) < 0.13 || (mudAt(a) < 0.3 && r() < 0.6)) continue; const p = beside(a, (r() < 0.75 ? (r() < 0.5 ? -1 : 1) * (0.75 + r() * 0.3) : 0)), k = r(); out.push({ x: p.x, z: p.z, s: Math.sin(p.yaw), c: Math.cos(p.yaw), l: 1.5 + 2.6 * k, w: 0.62 + 0.8 * k * r() }); }
+  const r = rng(31), out: { x: number; z: number; s: number; c: number; l: number; w: number; slot: number }[] = [];
+  for (let i = 0; i < 60; i++) { const a = -Math.PI + (i + r() * 0.8) / 60 * 6.2832; if (Math.abs(a - BRIDGE_A) < 0.13 || Math.abs(a - FORD_A) < 0.13 || (mudAt(a) < 0.3 && r() < 0.6)) continue; const mid = r() >= 0.72, p = beside(a, mid ? (r() - 0.5) * 0.5 : (r() < 0.5 ? -1 : 1) * (0.85 + r() * 0.25)), k = r(); out.push({ x: p.x, z: p.z, s: Math.sin(p.yaw), c: Math.cos(p.yaw), l: (mid ? 2.0 : 1.7) + 2.9 * k, w: mid ? 1.35 + 0.75 * r() : 0.70 + 0.55 * k * r(), slot: i }); }
   return out;
 })();
 /** 1 in the middle of a puddle, 0 at its edge, -1 well away from any. */

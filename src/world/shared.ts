@@ -32,6 +32,8 @@ export const shared = {
   uFogCol: rgb(),
   uFogDen: { value: FOG_DENSITY },
   /** How hard it rains and how muddy the car is, 0 to 1; only in the forest. */ uRain: { value: 0 }, uMud: { value: 0 },
+  /** The forest's puddles: where wheels last broke the surface (place, moment, strength), and the last picture with distance in its alpha, to look up reflections in. */
+  uWake: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -100, 0)) }, uWakeLast: { value: -100 }, uMirror: { value: null as THREE.Texture | null }, uMirrorVP: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 },
   /** World to car, and the strength of its head and tail lights. */
   uCarInv: { value: new THREE.Matrix4() }, uHead: rgb(), uTail: rgb(),
 };
