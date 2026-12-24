@@ -5,12 +5,13 @@
  * Wave crests are numbered. A crest reaches `s` when (time + travelTime(s)) / PERIOD hits its number,
  * so crests slow down and bunch up as the water shallows, exactly as shoaling waves do.
  */
+import { shoreZ } from './land';
 import { NOISE_CELLS, NOISE_SIZE } from './noise';
 import { shared } from './shared';
 
 export const PERIOD = 7.5, SWASH = 9.2;
 
-export const shoreZ = (x: number) => 60 + 14 * Math.sin(x * 0.011 + 0.6) + 7 * Math.sin(x * 0.027 + 2.1) + 2.5 * Math.sin(x * 0.071);
+export { shoreZ };
 
 export const SURF_GLSL = /* glsl */ `
 uniform float uTime; uniform sampler2D uNoise;

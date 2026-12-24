@@ -1,44 +1,15 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fbm, noise2, rng } from './noise';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise2, rng } from './noise';
 import { shared } from './shared';
+import type { Rocks, RockShape } from './rocks';
 import { shoreZ } from './surf';
 import { CAMP, PARK } from './camp';
 import { groundAt, groundNormal } from './terrain';
 
 export interface RockBody { x: number; y: number; z: number; r: number; yaw: number; variant: number; scale: THREE.Vector3 }
-export interface Scatter { group: THREE.Group; density(k: number, shadows: boolean): void; rocks: RockBody[]; rockGeos: THREE.BufferGeometry[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number }[] }
+export interface Scatter { group: THREE.Group; density(k: number, shadows: boolean): void; rocks: RockBody[]; /** outermost points of each kind of rock */ corners: Float32Array[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number }[] }
 
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/** Weathered sandstone: a sphere cut by random planes, layered, then roughened. Colour is baked into the vertices. */
-function rockGeometry(seed: number, detail: number): THREE.BufferGeometry {
-  const r = rng(seed), g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'));
-  const planes = Array.from({ length: 15 }, () => {
-    const a = r() * 6.283, y = r() * 1.7 - 0.7, c = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y)));
-    return { n: new THREE.Vector3(Math.cos(a) * c, y, Math.sin(a) * c).normalize(), d: 0.58 + r() * 0.27 };
-  });
-  const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3(), o = seed * 3.7;
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    let len = 1; for (const pl of planes) { const k = v.dot(pl.n); if (k > 0.01) len = Math.min(len, pl.d / k); }
-    const big = noise2(v.x * 1.4 + o, v.z * 1.4 + v.y + o), layer = noise2(v.y * 8 + o, v.x * 0.7 + v.z * 0.5);
-    const fine = fbm(v.x * 5 + v.y * 3 + o, v.z * 5 - v.y * 4, 3);
-    v.multiplyScalar(len * (1 + 0.10 * big + 0.05 * layer * (1 - Math.abs(v.y)) + 0.10 * fine)); v.y *= 0.8;
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  const n = g.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color(), t = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), band = 0.5 + 0.5 * noise2(y * 6 + o, (x + z) * 0.35), mott = 0.5 + 0.7 * fbm(x * 4 + o, z * 4 + y * 3, 3);
-    c.setRGB(0.31, 0.185, 0.115).lerp(t.setRGB(0.50, 0.33, 0.20), band).lerp(t.setRGB(0.20, 0.14, 0.11), 0.45 * smooth(0.5, 0.85, mott));
-    const dust = smooth(0.72, 0.95, n.getY(i)) * smooth(0.35, 0.65, mott); // blown sand settles on flat tops
-    c.lerp(t.setRGB(0.66, 0.46, 0.28), 0.65 * dust).multiplyScalar(0.55 + 0.45 * smooth(-0.35, 0.25, y)); // darker near the ground
-    c.toArray(col, i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
-}
 
 /** One curved, tapering blade as a 3-segment strip. Colour runs from base to tip. */
 function blade(out: number[][], bx: number, bz: number, yaw: number, len: number, lean: number, w: number, base: THREE.Color, tip: THREE.Color) {
@@ -133,7 +104,11 @@ transformed.xz+=vec2(0.8,-0.6)*sway*${amount.toFixed(3)}*(gust+(0.12+0.45*uWind.
   return m;
 }
 
-export function buildScatter(): Scatter {
+function rockGeometry(s: RockShape) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(s.col, 3));
+  return g.setIndex(new THREE.BufferAttribute(s.idx, 1));
+}
+export function buildScatter(shapes: Rocks): Scatter {
   const group = new THREE.Group(), r = rng(42), rocks: RockBody[] = [], palms: Scatter['palms'] = [];
   const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), C = new THREE.Color();
   /** Instances are grouped into map cells so that off-screen ones are skipped. */
@@ -150,7 +125,7 @@ export function buildScatter(): Scatter {
 
   /** Nothing grows or lies where the camp stands, */
   const cleared = <T extends { m: THREE.Matrix4 }>(l: T[]) => l.filter((it) => Math.hypot(it.m.elements[12] - CAMP.x, it.m.elements[14] - CAMP.z) > CAMP.r && Math.hypot(it.m.elements[12] - PARK.x, it.m.elements[14] - PARK.z) > 3.8 && !(Math.abs(it.m.elements[12] - 69) < 4.6 && it.m.elements[14] > 4 && it.m.elements[14] < 24)); // and the film view stays clear
-  const rockGeos = [1, 2, 3, 4, 5].map((s) => rockGeometry(s, 22)), pebGeos = [6, 7, 8].map((s) => rockGeometry(s, 3));
+  const rockGeos = shapes.rocks.map(rockGeometry), pebGeos = shapes.pebbles.map(rockGeometry);
   const big: { v: number; m: THREE.Matrix4; c: THREE.Color }[] = [], small: typeof big = [];
   const addRock = (x: number, z: number, size: number) => {
     const y = groundAt(x, z), sc = new THREE.Vector3(size * (0.85 + r() * 0.5), size * (0.65 + r() * 0.5), size * (0.85 + r() * 0.5)), yaw = r() * 6.283;
@@ -207,5 +182,5 @@ normal=normalize((viewMatrix*vec4(normalize(vRN-gr*2.6),0.0)).xyz);`);
   place([1, 2, 3, 4].map(palmGeometry), plantMaterial(0.22), palm);
   /** Draw only part of the grass and pebbles, for slower devices. */
   const density = (k: number, shadows: boolean) => { for (const m of thin) { m.count = Math.ceil(m.userData.all * k); m.castShadow = shadows; } };
-  return { group, density, rocks, rockGeos, pebbles: pebGeos, palms };
+  return { group, density, rocks, corners: shapes.rocks.map((k) => k.corners), pebbles: pebGeos, palms };
 }

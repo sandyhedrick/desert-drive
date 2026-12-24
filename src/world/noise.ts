@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { DataUtils } from 'three/src/extras/DataUtils.js';
 
 /** Deterministic RNG so the world is the same on every load. */
 export function rng(seed: number) {
@@ -62,12 +62,8 @@ export function makeNoise() {
     data[k + 3] = Math.min(1, Math.max(0, 0.5 + 0.7 * fbm(u * 2 + 1, v * 2 + 9, 5, C * 2)));
   }
   const half = new Uint16Array(data.length);
-  for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
-  const tex = new THREE.DataTexture(half, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true;
-  return { data, tex };
+  for (let i = 0; i < data.length; i++) half[i] = DataUtils.toHalfFloat(data[i]);
+  return { data, half };
 }
 
 /**
@@ -78,17 +74,23 @@ export function makeNoise() {
 export function makeRipples() {
   const N = 1024, K = 34, KX = 22, re = new Float32Array(N * N), im = new Float32Array(N * N), r = rng(5);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.2832 * r());
+  // Waves that share a sideways frequency are added up once per row, not once per dot.
+  const rows = new Map<number, Float64Array>();
   for (let k = 0; k < K; k++) {
     const a = Math.round(KX + gauss() * 1.7), b = Math.round(gauss() * 3.1), ph = r() * 6.2832;
+    let q = rows.get(a); if (!q) rows.set(a, (q = new Float64Array(N * 2)));
+    for (let y = 0; y < N; y++) { const p = ph + (6.283185307 * b * y) / N; q[y * 2] += Math.cos(p); q[y * 2 + 1] += Math.sin(p); }
+  }
+  for (const [a, row] of rows) {
     const cx = Math.cos((6.283185307 * a) / N), sx = Math.sin((6.283185307 * a) / N);
     for (let y = 0; y < N; y++) {
-      const p = ph + (6.283185307 * b * y) / N; let c = Math.cos(p), q = Math.sin(p);
+      let c = row[y * 2], q = row[y * 2 + 1];
       for (let x = 0, o = y * N; x < N; x++, o++) { re[o] += c; im[o] += q; const t = c * cx - q * sx; q = c * sx + q * cx; c = t; }
     }
   }
   const h = new Float32Array(N * N), form = new Float32Array(N * N), M = N - 1, norm = 1 / Math.sqrt(K);
   for (let o = 0; o < N * N; o++) {
-    const m = Math.hypot(re[o], im[o]) * norm, p = Math.atan2(im[o], re[o]) / 6.283185307 + 0.5;
+    const m = Math.sqrt(re[o] * re[o] + im[o] * im[o]) * norm, p = Math.atan2(im[o], re[o]) / 6.283185307 + 0.5;
     const t = p < 0.7 ? p / 0.7 : (1 - p) / 0.3, w = Math.min(1, m * 1.5);
     form[o] = w; h[o] = t * t * (3 - 2 * t) * w * (0.7 + 0.3 * Math.min(1, m));
   }
@@ -99,8 +101,5 @@ export function makeRipples() {
     out[o * 4 + 1] = clip(127.5 + (h[((y + 1) & M) * N + x] - h[((y - 1) & M) * N + x]) * 520);
     out[o * 4 + 2] = h[o] * 230; out[o * 4 + 3] = form[o] * 255;
   }
-  const tex = new THREE.DataTexture(out, N, N);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 16; tex.needsUpdate = true;
-  return tex;
+  return out;
 }

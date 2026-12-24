@@ -10,6 +10,7 @@ import type { Look } from './model';
 export interface Input { throttle: number; steer: number; brake: boolean }
 export interface WheelState { contact: boolean; pos: THREE.Vector3; vel: THREE.Vector3; side: number; spin: number; load: number; water: number; wet: number; /** loose sand under it, 0-1 */ soft: number; /** how far it has sunk in, metres */ sink: number }
 
+let engine: Promise<void> | undefined;
 const STEP = 1 / 60;
 const clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 
@@ -20,7 +21,9 @@ export class Vehicle {
   private acc = 0; private steer = 0; private throttle = 0; private rot = [0, 0, 0, 0]; private flipped = 0; private dug = [0, 0, 0, 0];
   private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); private susp = [0.3, 0.3, 0.3, 0.3];
 
-  static async create(loading: Promise<Look>, scatter: Scatter, solids: Solid[], x: number, z: number, yaw: number) { const [look] = await Promise.all([loading, RAPIER.init()]); return new Vehicle(look, scatter, solids, x, z, yaw); }
+  /** Unpack the physics engine ahead of time. */
+  static prepare() { return (engine ??= RAPIER.init()); }
+  static async create(loading: Promise<Look>, scatter: Scatter, solids: Solid[], x: number, z: number, yaw: number) { const [look] = await Promise.all([loading, Vehicle.prepare()]); return new Vehicle(look, scatter, solids, x, z, yaw); }
 
   private constructor(look: Look, scatter: Scatter, solids: Solid[], private sx: number, private sz: number, private syaw: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.world.timestep = STEP;
@@ -29,7 +32,7 @@ export class Vehicle {
     for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) h[c * n + r] = field[r * n + c];
     this.world.createCollider(RAPIER.ColliderDesc.heightfield(SIZE, SIZE, h, { x: SIZE, y: 1, z: SIZE }).setTranslation(X0 + SIZE / 2, 0, Z0 + SIZE / 2).setFriction(0.7));
     for (const r of scatter.rocks) {
-      const g = scatter.rockGeos[r.variant].attributes.position.array, p = new Float32Array(g.length);
+      const g = scatter.corners[r.variant], p = new Float32Array(g.length);
       for (let i = 0; i < g.length; i += 3) { p[i] = g[i] * r.scale.x; p[i + 1] = g[i + 1] * r.scale.y; p[i + 2] = g[i + 2] * r.scale.z; }
       const d = RAPIER.ColliderDesc.convexHull(p); if (!d) continue;
       this.world.createCollider(d.setTranslation(r.x, r.y, r.z).setRotation({ x: 0, y: Math.sin(r.yaw / 2), z: 0, w: Math.cos(r.yaw / 2) }).setFriction(0.6));

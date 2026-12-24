@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { makeNoise, makeRipples } from './world/noise';
+import { startWork } from './work';
+import { noiseTexture, rippleTexture } from './world/textures';
 import { shared } from './world/shared';
 import { setSurfNoise } from './world/surf';
-import { buildField, buildTerrain, groundAt, WIND } from './world/terrain';
+import { buildTerrain, groundAt, setField, WIND } from './world/terrain';
 import { buildOcean } from './world/ocean';
 import { buildScatter } from './world/scatter';
 import { buildCamp } from './world/camp';
@@ -31,6 +32,8 @@ import { CarLights } from './car/lights';
 import { Tracks } from './fx/tracks';
 import { Spray } from './fx/spray';
 
+// Everything that can be made or fetched in the background starts first, all at the same time.
+const work = startWork(), coming = loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))); Vehicle.prepare().catch(() => {});
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
 document.body.prepend(renderer.domElement);
@@ -38,21 +41,19 @@ const pipe = new Pipeline(renderer), scene = new THREE.Scene(), camera = new THR
 
 const mark: string[] = []; let tm = performance.now(); const lap = (n: string) => { const t = performance.now(); mark.push(`${n} ${Math.round(t - tm)}`); tm = t; };
 await progress(0.12, 'Shaping the dunes');
-const noise = makeNoise(); setSurfNoise(noise.data);
-const tracks = new Tracks(renderer), spray = new Spray();
-shared.uNoise.value = noise.tex; shared.uRipple.value = makeRipples(); lap('textures');
+const tracks = new Tracks(renderer), spray = new Spray(), day = new Daylight(), sky = buildSky(scene, renderer); lap('sky');
 await progress(0.3, 'Shaping the dunes');
-buildField(); lap('heights');
-await progress(0.42, 'Filling the sea');
-const day = new Daylight(), sky = buildSky(scene, renderer);
-scene.add(buildTerrain(), buildOcean()); lap('meshes');
-await progress(0.55, 'Planting the grass');
-const scatter = buildScatter(); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
+const noise = await work.noise; setSurfNoise(noise.data); shared.uNoise.value = noiseTexture(noise.half); setField(await work.field); lap('heights');
+await progress(0.42, 'Planting the grass');
+const scatter = buildScatter(await work.rocks); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
+lap('plants');
+await progress(0.55, 'Filling the sea');
+scene.add(buildTerrain(await work.chunks), buildOcean()); shared.uRipple.value = rippleTexture(await work.ripples); lap('land and sea');
 await progress(0.68, 'Bringing the car');
-const car = await Vehicle.create(loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))), scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
+const car = await Vehicle.create(coming, scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
 const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
 await progress(0.8, 'Tuning the engine');
-const audio = new GameAudio(); lap('sound');
+const audio = new GameAudio(await work.sounds); lap('sound');
 const crabs = new Crabs(car.pos), dolphins = new Dolphins(car.pos), splash: Splash = (x, y, z, vx, vz, size) => { spray.splash(x, y, z, vx, vz, size); audio.water(x, z, size); }, night = new NightLife(scatter.palms); scene.add(night.mesh); scene.add(crabs.mesh, dolphins.mesh); lap('animals');
 
 const view = { focus: new THREE.Vector3(8, 0, 34), yaw: 0.62, pitch: 0.86, dist: 42 };
@@ -159,6 +160,6 @@ function begin(now = false) {
 }
 // The graphics card still has pictures and shaders to take in; open only once frames come steadily, or after two seconds.
 await new Promise<void>((go) => { let last = 0, good = 0; const end = setTimeout(go, 2000), f = (t: number) => { good = last && t - last < 40 ? good + 1 : 0; last = t; if (good > 5) { clearTimeout(end); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
-await progress(1, 'Ready'); await new Promise((go) => setTimeout(go, still ? 0 : 650)); shown = true; lobby.ready();
+await progress(1, 'Ready'); await new Promise((go) => setTimeout(go, still ? 0 : 400)); shown = true; lobby.ready();
 addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
 Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, day, lights, rig, settings, rest, night, sky, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });

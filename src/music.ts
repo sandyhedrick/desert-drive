@@ -2,17 +2,9 @@
  * Quiet music, composed as it plays: slow warm chords, and now and then a few plucked notes. It never repeats exactly.
  * At night there are fewer notes, and they sit lower.
  */
-const RATE = 44100, BAR = 8, CHORDS = [[38, 53, 57, 64], [34, 53, 57, 60], [41, 53, 55, 60], [36, 52, 55, 62], [38, 53, 57, 60], [43, 53, 58, 62], [34, 50, 57, 65], [33, 52, 57, 60]], SCALE = [57, 60, 62, 65, 67, 69, 72, 74];
+const BAR = 8, CHORDS = [[38, 53, 57, 64], [34, 53, 57, 60], [41, 53, 55, 60], [36, 52, 55, 62], [38, 53, 57, 60], [43, 53, 58, 62], [34, 50, 57, 65], [33, 52, 57, 60]], SCALE = [57, 60, 62, 65, 67, 69, 72, 74];
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-/** A plucked string at 220 Hz (Karplus-Strong). */
-function pluck() {
-  const N = 200, b = new AudioBuffer({ length: RATE * 3, numberOfChannels: 1, sampleRate: RATE }), d = b.getChannelData(0), line = new Float32Array(N); let l = 0;
-  for (let i = 0; i < N; i++) { l += ((Math.random() * 2 - 1) - l) * 0.35; line[i] = l; }
-  let mean = 0; for (const v of line) mean += v / N; for (let i = 0; i < N; i++) line[i] -= mean;
-  for (let i = 0; i < d.length; i++) { const k = i % N, v = line[k]; d[i] = v * Math.min(1, i / 60) * Math.min(1, (d.length - i) / 4000); line[k] = 0.4985 * (v + line[(k + 1) % N]); }
-  let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] /= p; return b;
-}
 /** The echo of a wide open place. Unlike other sounds, it has to be made at the device's own sample rate. */
 function space(rate: number) {
   const n = Math.round(rate * 3.2), b = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: rate });
@@ -20,7 +12,8 @@ function space(rate: number) {
 }
 
 export class Music {
-  private string = pluck(); private ctx: BaseAudioContext | null = null; private bus!: GainNode; private dry!: GainNode; private wet!: GainNode; private next = 0; private bar = 0; private note = 4; private near = 0; /** the plucked strings alone, softened */ private pick!: BiquadFilterNode; private pickGain!: GainNode; on = true;
+  constructor(private string: AudioBuffer) {}
+  private ctx: BaseAudioContext | null = null; private bus!: GainNode; private dry!: GainNode; private wet!: GainNode; private next = 0; private bar = 0; private note = 4; private near = 0; /** the plucked strings alone, softened */ private pick!: BiquadFilterNode; private pickGain!: GainNode; on = true;
   start(ctx: BaseAudioContext, out: AudioNode) {
     this.ctx = ctx; this.bus = ctx.createGain(); this.bus.gain.value = 0; this.bus.connect(out); this.dry = ctx.createGain(); this.dry.connect(this.bus); this.wet = ctx.createGain(); this.wet.gain.value = 0.5;
     this.pick = ctx.createBiquadFilter(); this.pick.type = 'lowpass'; this.pick.frequency.value = 1300; this.pick.Q.value = 0.4; this.pickGain = ctx.createGain(); this.pickGain.gain.value = 0.8; this.pick.connect(this.pickGain); this.pickGain.connect(this.dry); this.pickGain.connect(this.wet);
