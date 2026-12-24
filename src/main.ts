@@ -9,6 +9,8 @@ import { buildCamp } from './world/camp';
 import { buildSky } from './world/sky';
 import { Wind } from './world/wind';
 import { Birds } from './world/birds';
+import { Crabs } from './world/crabs';
+import { Dolphins } from './world/dolphins';
 import { Tumbleweeds } from './world/tumbleweeds';
 import { Devils } from './fx/devils';
 import { GameAudio } from './audio';
@@ -34,6 +36,7 @@ scene.add(buildTerrain(), buildOcean()); lap('meshes');
 const scatter = buildScatter(); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
 const car = await Vehicle.create(scatter, camp.solids, 2, 53, 1.3); scene.add(car.group);
 const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
+const crabs = new Crabs(car.pos), dolphins = new Dolphins(car.pos), splash = spray.splash.bind(spray); scene.add(crabs.mesh, dolphins.mesh); lap('animals');
 
 const audio = new GameAudio(); lap('sound');
 
@@ -82,7 +85,7 @@ function step(dt: number) {
   if (!started) { input.throttle = input.steer = 0; input.brake = false; }
   camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
   devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input);
-  weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust);
+  weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust); crabs.update(dt, car.pos, car.speed); dolphins.update(dt, car.pos, splash);
   tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, camera, car.group, pipe.rt.height);
   // Look a little ahead of the car, and ease towards it so bumps never shake the camera.
   target.copy(car.pos).addScaledVector(car.vel, 0.42); target.y = car.pos.y;
@@ -108,4 +111,4 @@ const cover = document.getElementById('load')!, go = document.getElementById('go
 function begin(now = false) { if (started) return; started = true; if (now) intro = 0; document.body.classList.remove('intro'); cover.classList.add('gone'); go.blur(); setTimeout(() => cover.remove(), now ? 0 : 800); }
 cover.classList.add('ready'); go.disabled = false; go.textContent = 'Start'; go.focus({ preventScroll: true }); go.addEventListener('click', () => { wake(); begin(); });
 addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
-Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, devils, audio, thumbs, input, begin } });
+Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });

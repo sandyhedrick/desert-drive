@@ -22,6 +22,8 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/car/model.ts` | Loads the Patrol model, repaints it and adds dust |
 | `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |
 | `src/world/birds.ts`, `tumbleweeds.ts` | Gulls, kites and tumbleweeds |
+| `src/world/crabs.ts`, `dolphins.ts` | The animals: how they look, move and react to the car |
+| `src/world/shape.ts` | Builds animal bodies and draws a whole group as one mesh |
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
 | `src/map.ts` | The small round map and the way to the camp |
 | `src/touch.ts` | On-screen steering, pedals and buttons for phones and tablets |

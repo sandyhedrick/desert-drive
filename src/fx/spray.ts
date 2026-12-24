@@ -127,6 +127,13 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
     this.solid.add(x, y, z, born, vx, vy, vz, life, size, kind, beach, wet);
   }
 
+  /** Water thrown up where something breaks the surface. */
+  splash(x: number, y: number, z: number, vx: number, vz: number, size: number) {
+    const now = shared.uTime.value, U = Math.random, few = this.lean ? 0.5 : 1;
+    for (let k = 0; k < 46 * size * few; k++) { const a = U() * 6.283, v = (0.4 + 1.9 * U()) * (0.5 + 0.5 * size); this.fly(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, now, vx * U() + Math.cos(a) * v, (1.0 + 3.0 * U()) * (0.45 + 0.55 * size), vz * U() + Math.sin(a) * v, 0.9, 0.035 + U() * 0.075, DROP, 0, 0); }
+    for (let k = 0; k < 10 * size * few; k++) { const a = U() * 6.283, v = 0.9 * U(); this.fly(x, y + 0.1, z, now, vx * 0.6 + Math.cos(a) * v, 0.9 + 1.2 * U() * size, vz * 0.6 + Math.sin(a) * v, 0.8, 0.5 + 0.5 * U(), MIST, 0, 0); }
+  }
+
   update(dt: number, wheels: WheelState[], forward: THREE.Vector3, throttle: number, speed: number, camera: THREE.PerspectiveCamera, car: THREE.Object3D, height: number) {
     this.inv.value.copy(car.matrixWorld).invert(); this.px.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / Math.max(height, 1);
     if (dt <= 0) return;
