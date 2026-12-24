@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CarSpec } from './cars';
 import { shared } from '../world/shared';
-import { SNOW } from '../world/place';
+import { FOREST, SNOW } from '../world/place';
 
 
 const RED = new THREE.Color(0.40, 0.035, 0.018), CREAM = new THREE.Color(0.66, 0.58, 0.44);
@@ -12,14 +12,14 @@ const RED = new THREE.Color(0.40, 0.035, 0.018), CREAM = new THREE.Color(0.66, 0
 /** Sand clings to the lower body and settles on flat tops; the roof is painted cream. */
 function weather(m: THREE.MeshStandardMaterial, dust: number, twoTone = false) {
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = shared.uNoise; sh.uniforms.uShow = shared.uShow; sh.uniforms.uRoof = { value: CREAM };
+    sh.uniforms.uNoise = shared.uNoise; sh.uniforms.uShow = shared.uShow; if (FOREST) sh.uniforms.uMud = shared.uMud; sh.uniforms.uRoof = { value: CREAM };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO,vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position; vON=normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO,vON; uniform sampler2D uNoise; uniform vec3 uRoof,uShow; float gDust;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO,vON; uniform sampler2D uNoise; uniform vec3 uRoof,uShow; float gDust;' + (FOREST ? 'uniform float uMud;' : ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${twoTone ? 'diffuseColor.rgb=mix(diffuseColor.rgb,uRoof,smoothstep(1.045,1.055,vO.y));' : ''}
 float dn=texture2D(uNoise,vO.zy*0.16+vO.x*0.05).g*0.6+texture2D(uNoise,(vO.xz+vec2(vO.y,-vO.y)*0.8)*0.45).a*0.4;
 gDust=${dust.toFixed(2)}*clamp(smoothstep(0.55,-0.35,vO.y+(dn-0.5)*0.7)*0.85+0.22*smoothstep(0.6,1.0,vON.y)*smoothstep(0.35,0.65,dn),0.0,1.0);
-diffuseColor.rgb=mix(diffuseColor.rgb,${SNOW ? 'vec3(0.74,0.79,0.86)' : 'vec3(0.56,0.40,0.25)'},gDust);`)
+${FOREST ? 'float mk=texture2D(uNoise,vO.zy*0.62+vO.x*0.2).a*0.55+dn*0.45; gDust=uMud*${dust}*smoothstep(0.02,0.14,mk-0.36-0.52*smoothstep(-0.45,1.0,vO.y)+0.30*uMud);'.replace('${dust}', dust.toFixed(2)) : ''}diffuseColor.rgb=mix(diffuseColor.rgb,${SNOW ? 'vec3(0.74,0.79,0.86)' : FOREST ? 'vec3(0.105,0.068,0.040)' : 'vec3(0.56,0.40,0.25)'},gDust);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,0.95,gDust);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.0-gDust;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*uShow*(0.12+pow(max(dot(normal,normalize(vec3(-0.45,0.62,0.65))),0.0),1.5));');

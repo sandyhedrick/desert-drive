@@ -5,7 +5,8 @@ import { shared } from './world/shared';
 import { setSurfNoise } from './world/surf';
 import { groundAt, setField, WIND } from './world/terrain';
 import { beach } from './world/beach';
-import { SNOW } from './world/place';
+import { FOREST, SNOW } from './world/place';
+import { forest } from './world/forest';
 import { snow } from './world/snow';
 import { buildSky } from './world/sky';
 import { Daylight } from './world/daylight';
@@ -26,7 +27,7 @@ import { Tracks } from './fx/tracks';
 import { Spray } from './fx/spray';
 
 // Everything that can be made or fetched in the background starts first, all at the same time.
-const world = SNOW ? snow : beach, stop = world.stop, work = startWork(), coming = loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))); Vehicle.prepare().catch(() => {});
+const world = SNOW ? snow : FOREST ? forest : beach, stop = world.stop, work = startWork(), coming = loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))); Vehicle.prepare().catch(() => {});
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
 document.body.prepend(renderer.domElement);

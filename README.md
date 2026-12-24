@@ -1,6 +1,6 @@
 # Desert Drive
 
-A browser driving game: a 4x4 on a procedurally built desert coast, seen from a high angle. Pick Mountains in the lobby, or open `?world=snow`, for a snowy valley with a frozen lake.
+A browser driving game: a 4x4 on a procedurally built desert coast, seen from a high angle. Pick Mountains in the lobby, or open `?world=snow`, for a snowy valley with a frozen lake. Pick Forest, or open `?world=forest`, for a muddy track through misty woods with a river and a treehouse.
 
     npm install
     npm run dev      # http://localhost:5199
@@ -14,6 +14,10 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | File | What it does |
 |---|---|
 | `src/world/snow.ts`, `src/world/snowland.ts` | The mountains: snow, ice and road shader, and the shape of the valley |
+| `src/world/forest.ts`, `src/world/forestland.ts` | The forest: puts it all together, and the shape of the land, track and river |
+| `src/world/trees.ts`, `under.ts`, `forestfloor.ts` | Trees, undergrowth and logs, and the ground shader |
+| `src/world/river.ts`, `treehouse.ts`, `woodlife.ts` | Water and waterfall; treehouse and bridges; fireflies, butterflies, small birds and the owl |
+| `src/fx/rain.ts`, `mist.ts` | Rain, mist and sunbeams (forest only) |
 | `src/world/road.ts` | Cable poles, steel towers, cables, marker poles and signs |
 | `src/world/terrain.ts` | Dune and beach heights, sand shader (ripples, damp sand, tracks, underwater colour) |
 | `src/world/surf.ts` | The wave model, in GLSL for drawing and in TypeScript for the car. Change both together |

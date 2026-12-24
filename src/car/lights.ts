@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FOREST } from '../world/place';
 import { shared } from '../world/shared';
 
 import type { CarSpec } from './cars';
@@ -56,7 +57,7 @@ void main(){ float r=length(u); if(r>1.0) discard; vec3 c; if(vK<0.5) c=vec3(5.5
   update(dt: number, dark: number, storm: number, braking: boolean, car: THREE.Object3D) {
     const auto = dark > (this.on ? 0.25 : 0.4) || storm > (this.on ? 0.35 : 0.5); if (this.wish === auto) this.wish = null; this.on = this.wish ?? auto;
     this.level = damp(this.level, this.on ? 1 : 0, this.on ? 9 : 14, dt); if (this.level < 0.002) this.level = 0; this.stop = damp(this.stop, braking ? 1 : 0, 18, dt); const l = this.level, dim = 0.45 + 0.55 * dark; // lamps look weaker by daylight
-    this.spot.intensity = (this.lean ? 30 : 95) * l * this.glare; if (!this.lean) this.spot.shadow.autoUpdate = l > 0; this.lens.uniforms.uOn.value = l * dim; this.lens.uniforms.uStop.value = this.stop * dim; this.rays.uniforms.uOn.value = l * (0.045 * dark + 0.17 * storm);
+    this.spot.intensity = (FOREST ? 4 : 1) * (this.lean ? 30 : 95) * l * this.glare; if (!this.lean) this.spot.shadow.autoUpdate = l > 0; this.lens.uniforms.uOn.value = l * dim; this.lens.uniforms.uStop.value = this.stop * dim; this.rays.uniforms.uOn.value = l * (0.045 * dark + 0.17 * storm);
     for (const m of this.white) m.emissiveIntensity = 2.6 * l * dim; for (const m of this.red) m.emissiveIntensity = 0.55 * l + 2.6 * this.stop; shared.uHead.value.setRGB(1, 0.92, 0.76).multiplyScalar(l * 1.15); shared.uTail.value.setRGB(1, 0.05, 0.02).multiplyScalar(0.10 * l + 0.42 * this.stop * dim); shared.uCarInv.value.copy(car.matrixWorld).invert();
   }
 }

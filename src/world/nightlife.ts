@@ -4,15 +4,10 @@ import { rng } from './noise';
 import { shared } from './shared';
 import { groundAt } from './terrain';
 
-/** Fireflies around the camp and the palm groves, and a shooting star now and then. Everything fades in with the night. */
-export class NightLife {
-  mesh: THREE.Mesh; private wait = 5; private t = 1; private life = 1; private from = new THREE.Vector3(); private to = new THREE.Vector3(); private a = new THREE.Vector3();
-  constructor(palms: { x: number; z: number }[]) {
-    const r = rng(77), at: number[] = []; const put = (x: number, z: number) => at.push(x, groundAt(x, z) + 0.35 + r() * 1.5, z, r());
-    for (let i = 0; i < 26; i++) { const a = r() * 6.283, d = 4.5 + r() * 9, x = CAMP.x + Math.cos(a) * d, z = CAMP.z + Math.sin(a) * d; if (Math.hypot(x - FIRE.x, z - FIRE.z) > 3) put(x, z); }
-    palms.forEach((p) => { if (Math.hypot(p.x - CAMP.x, p.z - CAMP.z) > 14) put(p.x + (r() - 0.5) * 7, p.z + (r() - 0.5) * 7); });
+/** Small green lights that drift and blink. `at` holds x, y, z and a random number for each. */
+export function glowworms(at: number[]) {
     const q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(at), 4)); g.instanceCount = at.length / 4;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { uTime: shared.uTime, uNight: shared.uNight, uWind: shared.uWind }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: /* glsl */ `attribute vec4 at; uniform float uTime,uNight; uniform vec3 uWind; varying vec2 u; varying float vL;
 void main(){
@@ -24,7 +19,17 @@ void main(){
 }`,
       fragmentShader: 'varying vec2 u; varying float vL; void main(){ float r=length(u); if(r>1.0) discard; float k=1.0-r; gl_FragColor=vec4(vec3(0.60,1.0,0.16)*vL*(0.85*k*k*k+1.5*smoothstep(0.66,0.92,k)),0.0); }',
     }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 6.5;
+    mesh.frustumCulled = false; mesh.renderOrder = 6.5; return mesh;
+}
+
+/** Fireflies around the camp and the palm groves, and a shooting star now and then. Everything fades in with the night. */
+export class NightLife {
+  mesh: THREE.Mesh; private wait = 5; private t = 1; private life = 1; private from = new THREE.Vector3(); private to = new THREE.Vector3(); private a = new THREE.Vector3();
+  constructor(palms: { x: number; z: number }[]) {
+    const r = rng(77), at: number[] = []; const put = (x: number, z: number) => at.push(x, groundAt(x, z) + 0.35 + r() * 1.5, z, r());
+    for (let i = 0; i < 26; i++) { const a = r() * 6.283, d = 4.5 + r() * 9, x = CAMP.x + Math.cos(a) * d, z = CAMP.z + Math.sin(a) * d; if (Math.hypot(x - FIRE.x, z - FIRE.z) > 3) put(x, z); }
+    palms.forEach((p) => { if (Math.hypot(p.x - CAMP.x, p.z - CAMP.z) > 14) put(p.x + (r() - 0.5) * 7, p.z + (r() - 0.5) * 7); });
+    this.mesh = glowworms(at);
   }
   /** `yaw` is where the camera looks: most shooting stars fall where they can be seen. */
   update(dt: number, yaw: number) {

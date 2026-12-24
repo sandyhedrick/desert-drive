@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { WheelState } from '../car/vehicle';
 import { LAMP_GLSL, shared } from '../world/shared';
 import { shoreZ } from '../world/surf';
-import { SNOW } from '../world/place';
+import { FOREST, SNOW } from '../world/place';
 import { groundAt, SIZE, WIND, X0, Z0 } from '../world/terrain';
 
 /**
@@ -50,7 +50,7 @@ ${LAMP_GLSL}
 vec3 sunTone(){ return ${SNOW ? 'mix(uSunCol,vec3(0.94,0.98,1.06)*dot(uSunCol,vec3(0.34,0.40,0.26)),0.62)*0.74' : 'uSunCol'}; }
 const float SHADE=${SNOW ? '1.75' : '1.0'};
 /** The colour of the sand it came from: golden in the dunes, paler by the sea, dark when damp. */
-vec3 sandTint(float beach,float wet){ vec3 c=${SNOW ? 'vec3(0.86,0.90,0.96)' : 'mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach)'}; return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
+vec3 sandTint(float beach,float wet){ vec3 c=${SNOW ? 'vec3(0.86,0.90,0.96)' : FOREST ? 'vec3(0.200,0.135,0.082)' : 'mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach)'}; return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
 const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
 export class Spray {
@@ -176,8 +176,8 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
         const rate = Math.min(1, sp / 9 + w.spin * 0.05) * 190;
         for (let k = 0, n = owed(0, rate, 30); k < n; k++) {
           const x = x0 + R() * 0.3, z = z0 + R() * 0.3, y = y0 + 0.05 + w.water, out = (i % 2 ? -1 : 1) * (0.8 + U() * 0.30 * sp), ox = forward.z * out, oz = -forward.x * out, up = 0.9 + U() * Math.min(5, 0.36 * sp);
-          if (k % 4) this.fly(x, y + 0.1, z, now, w.vel.x * 0.45 + ox + R() * 1.5, up, w.vel.z * 0.45 + oz + R() * 1.5, 0.9, 0.05 + U() * 0.11, DROP, 0, 0);
-          else this.fly(x, y + 0.15, z, now, w.vel.x * 0.35 + ox * 0.7, up * 0.55, w.vel.z * 0.35 + oz * 0.7, 0.75, 0.5 + U() * 0.5, MIST, 0, 0);
+          if (k % (FOREST ? 10 : 4)) this.fly(x, y + 0.1, z, now, w.vel.x * 0.45 + ox + R() * 1.5, up, w.vel.z * 0.45 + oz + R() * 1.5, 0.9, (0.05 + U() * 0.11) * (FOREST ? 0.42 : 1), DROP, 0, 0);
+          else if (!FOREST || w.mud < 0.1) this.fly(x, y + 0.15, z, now, w.vel.x * 0.35 + ox * 0.7, up * 0.55, w.vel.z * 0.35 + oz * 0.7, 0.75, 0.5 + U() * 0.5, MIST, 0, 0);
         }
         return;
       }
@@ -189,7 +189,7 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
         else { const s = R() * (0.5 + 1.6 * roll); vx = w.vel.x * (0.10 + 0.32 * U()) + rx * s; vz = w.vel.z * (0.10 + 0.32 * U()) + rz * s; vy = 0.25 + U() * (0.5 + 1.7 * roll); } // sand carried up and dropped by a rolling tyre
         this.fly(x, y0 + 0.03 + U() * 0.10, z, now - b, vx, vy, vz, life, size(), kind, beach, damp);
       } };
-      const some = SNOW ? (1 - 0.86 * w.ice) * (1 - 0.6 * w.packed) : 1, cloud = SNOW ? some * (0.7 + 0.8 * w.soft) : 1; // ice gives up only shavings, the trail a little, deep snow a great deal
+      const some = SNOW ? (1 - 0.86 * w.ice) * (1 - 0.6 * w.packed) : FOREST ? (w.wood ? 0 : 0.10 + 0.55 * w.mud) : 1, cloud = SNOW ? some * (0.7 + 0.8 * w.soft) : FOREST ? (w.wood ? 0 : 0.17 * (1 - w.mud) * (1 - shared.uRain.value)) : 1; // ice gives up only shavings, the trail a little, deep snow a great deal
       const work = (0.10 * ss(sp, 0.5, 4) + dig + slide * 1.2 + roll * 0.5) * some;
       heavy(owed(1, work * 900 * (1 - 0.45 * damp), 60), 0, GRAIN, () => 0.014 + 0.030 * U() * U() + damp * 0.012 * U(), 1.4);
       heavy(owed(2, (0.05 * ss(sp, 0.5, 4) + dig * 0.8 + slide * 1.2 + roll * 0.30) * 85 * some * (1 - 0.6 * damp), 12), 0, SHEET, () => 0.22 + 0.34 * U() + 0.20 * Math.max(slide, dig), 0.85);

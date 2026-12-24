@@ -4,10 +4,10 @@ import { CABIN, lake, road } from './snowland';
 import { groundAt } from './terrain';
 
 const { clamp, damp } = THREE.MathUtils, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const COAT: P3 = [0.235, 0.172, 0.122], PALE: P3 = [0.54, 0.49, 0.42], DUSK: P3 = [0.055, 0.040, 0.032], HORN: P3 = [0.36, 0.27, 0.18];
+const WINTER: P3 = [0.235, 0.172, 0.122], PALE: P3 = [0.54, 0.49, 0.42], DUSK: P3 = [0.055, 0.040, 0.032], HORN: P3 = [0.36, 0.27, 0.18];
 
 /** A deer in its winter coat, 1 m at the shoulder, facing +z. `limb`: what it belongs to (1 leg, 3 neck, 4 head), then phase or weight, the pivot, and the height of the knee. */
-function deerShape(stag: boolean) {
+function deerShape(stag: boolean, COAT: P3 = WINTER) {
   const s = new Shape(), m = stag ? 1.42 : 1.08, body = (_x: number, y: number, z: number): P3 => { const under = THREE.MathUtils.smoothstep(0.90 - y, 0, 0.14), rump = THREE.MathUtils.smoothstep(-0.56 - z, 0, 0.08) * THREE.MathUtils.smoothstep(y, 0.78, 0.9), k = Math.max(under * 0.75, rump), n = 0.92 + 0.16 * Math.sin(z * 23 + y * 31); return COAT.map((c, i) => (c + (PALE[i] - c) * k) * n) as P3; };
   s.tube([[0, 1.00, -0.70, 0.03, 0.05], [0, 0.98, -0.63, 0.115, 0.15], [0, 0.96, -0.45, 0.172, 0.225], [0, 0.93, -0.18, 0.182, 0.225], [0, 0.915, 0.10, 0.185, 0.240], [0, 0.94, 0.32, 0.170, 0.252], [0, 0.99, 0.48, 0.125, 0.205], [0, 1.03, 0.58, 0.05, 0.10]], body, () => [0, 0, 0, 0], 14);
   s.tube([[0, 0.98, 0.36, 0.11 * m, 0.19 * m], [0, 1.11, 0.52, 0.092 * m, 0.150 * m], [0, 1.27, 0.66, 0.070 * m, 0.112 * m], [0, 1.44, 0.77, 0.056 * m, 0.082 * m], [0, 1.54, 0.83, 0.048, 0.064]], (_x, y, z) => { const k = z - 0.62 - (y - 1.2) * 0.62 > 0.05 ? 0.55 : 0; return COAT.map((c, i) => c * 0.95 + (PALE[i] - c) * k) as P3; }, (_x, _y, _z, a) => [3, Math.min(1, a * 1.6), 0.42, 1.0], 12);
@@ -38,18 +38,22 @@ if(limb.x>0.5&&limb.x<2.5){
   float t=pose.w*limb.y; q=transformed.xz-vec2(0.0,0.42); transformed.xz=vec2(q.x*cos(t)+q.y*sin(t),-q.x*sin(t)+q.y*cos(t))+vec2(0.0,0.42);
 }`;
 
+/** Where a herd lives, if not by the frozen lake. */
+export interface Range { home: { x: number; z: number }; water(x: number, z: number): number; good(x: number, z: number): boolean; coat: P3 }
 interface One { x: number; z: number; yaw: number; go: number; phase: number; stride: number; down: number; look: number; wait: number; want: number; tx: number; tz: number; scale: number; busy: boolean }
 /** A small herd that grazes near the lake, looks up when a car comes near, and bounds off into the trees. */
 export class Deer {
   mesh = new THREE.Group(); list: One[] = []; /** true while they run */ alarm = 0; private skins; private t = 0; private M = new THREE.Matrix4(); private Q = new THREE.Quaternion(); private E = new THREE.Euler(0, 0, 0, 'YXZ'); private home = { x: -59, z: 28 };
-  constructor(private trunks: { x: number; z: number }[]) {
-    const look = { roughness: 0.92 }; this.skins = [crowd(deerShape(true), 1, look, '', MOVE), crowd(deerShape(false), 4, look, '', MOVE)]; for (const s of this.skins) this.mesh.add(s.mesh);
+  constructor(private trunks: { x: number; z: number }[], private range?: Range) {
+    if (range) this.home = { ...range.home };
+    const look = { roughness: 0.92 }; this.skins = [crowd(deerShape(true, range?.coat), 1, look, '', MOVE), crowd(deerShape(false, range?.coat), 4, look, '', MOVE)]; for (const s of this.skins) this.mesh.add(s.mesh);
     for (let i = 0; i < 5; i++) { const a = i * 1.3, d = i ? 3 + i * 0.8 : 0, o: One = { x: this.home.x + Math.cos(a) * d, z: this.home.z + Math.sin(a) * d * 0.7, yaw: 1.2 + i * 1.1, go: 0, phase: i, stride: 0, down: i % 2, look: 0, wait: 2 + i * 1.5, want: i % 2, tx: 0, tz: 0, scale: [1.12, 0.94, 0.98, 0.90, 0.68][i], busy: false }; o.tx = o.x; o.tz = o.z; this.list.push(o); }
   }
-  private good(x: number, z: number) { return lake(x, z) > 9 && Math.abs(road(x, z)) > 16 && Math.hypot(x, z + 150) < 190 && Math.hypot(x - CABIN.x, z - CABIN.z) > 26; }
+  private water(x: number, z: number) { return this.range ? this.range.water(x, z) : lake(x, z); }
+  private good(x: number, z: number) { return this.range ? this.range.good(x, z) : lake(x, z) > 9 && Math.abs(road(x, z)) > 16 && Math.hypot(x, z + 150) < 190 && Math.hypot(x - CABIN.x, z - CABIN.z) > 26; }
   /** Somewhere quiet, preferably straight away from the car. */
   private flee(car: THREE.Vector3, near: number, span: number) {
-    let best = -1e9; const h = { ...this.home }; for (let i = 0; i < 40; i++) { const a = Math.random() * 6.283, d = near + Math.random() * span, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (!this.good(x, z)) continue; const away = Math.hypot(x - car.x, z - car.z), mid = lake((x + h.x) / 2, (z + h.z) / 2) < 3 ? 40 : 0, s = Math.min(away, 95) - mid - Math.random() * 15; if (s > best) { best = s; this.home.x = x; this.home.z = z; } }
+    let best = -1e9; const h = { ...this.home }; for (let i = 0; i < 40; i++) { const a = Math.random() * 6.283, d = near + Math.random() * span, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d; if (!this.good(x, z)) continue; const away = Math.hypot(x - car.x, z - car.z), mid = this.water((x + h.x) / 2, (z + h.z) / 2) < 3 ? 40 : 0, s = Math.min(away, 95) - mid - Math.random() * 15; if (s > best) { best = s; this.home.x = x; this.home.z = z; } }
   }
   update(dt: number, car: THREE.Vector3, speed: number) {
     if (dt <= 0) return; this.t += dt; this.alarm = Math.max(0, this.alarm - dt); let near = 1e9; for (const o of this.list) near = Math.min(near, Math.hypot(o.x - car.x, o.z - car.z)); const fast = Math.abs(speed);
@@ -58,12 +62,12 @@ export class Deer {
     this.list.forEach((o, i) => {
       const dx = o.tx - o.x, dz = o.tz - o.z, d = Math.hypot(dx, dz), cx = o.x - car.x, cz = o.z - car.z, cd = Math.hypot(cx, cz), wary = cd < 34 && fast > 0.8; o.wait -= dt; let pace = 0;
       if (o.busy) { if (o.wait < 0) { pace = d > 9 ? 9.2 + (cd < 16 ? 3.5 : 0) : 3; if (d < 2.5) { o.busy = false; o.wait = 3 + Math.random() * 4; o.want = 0; } } }
-      else if (o.wait < 0) { o.wait = 4 + Math.random() * 9; if (Math.random() < 0.4) { const x = this.home.x + (Math.random() - 0.5) * 17, z = this.home.z + (Math.random() - 0.5) * 17; if (lake(x, z) > 5) { o.tx = x; o.tz = z; } } o.want = Math.random() < 0.62 ? 1 : 0; }
+      else if (o.wait < 0) { o.wait = 4 + Math.random() * 9; if (Math.random() < 0.4) { const x = this.home.x + (Math.random() - 0.5) * 17, z = this.home.z + (Math.random() - 0.5) * 17; if (this.water(x, z) > 5) { o.tx = x; o.tz = z; } } o.want = Math.random() < 0.62 ? 1 : 0; }
       if (!o.busy && d > 1.2 && !wary) pace = 0.85;
       if (pace > 0) {
         let wx = dx / d, wz = dz / d; for (const p of this.trunks) { const ex = o.x - p.x, ez = o.z - p.z, q = ex * ex + ez * ez; if (q < 12 && q > 0.01) { const k = (12 - q) / 12 / Math.sqrt(q); wx += ex * k * 1.4; wz += ez * k * 1.4; } } // round the trees
         for (const p of this.list) if (p !== o) { const ex = o.x - p.x, ez = o.z - p.z, q = ex * ex + ez * ez; if (q < 4 && q > 0.01) { wx += ex * 0.35; wz += ez * 0.35; } }
-        const l = lake(o.x, o.z); if (l < 7) { const gx = lake(o.x + 1, o.z) - l, gz = lake(o.x, o.z + 1) - l; wx += gx * (7 - l) * 0.4; wz += gz * (7 - l) * 0.4; } if (o.busy && cd < 18) { wx += (cx / cd) * 1.2; wz += (cz / cd) * 1.2; }
+        const l = this.water(o.x, o.z); if (l < 7) { const gx = this.water(o.x + 1, o.z) - l, gz = this.water(o.x, o.z + 1) - l; wx += gx * (7 - l) * 0.4; wz += gz * (7 - l) * 0.4; } if (o.busy && cd < 18) { wx += (cx / cd) * 1.2; wz += (cz / cd) * 1.2; }
         o.yaw += clamp(turn(Math.atan2(wx, wz) - o.yaw), -1, 1) * Math.min(1, dt * (o.busy ? 5 : 2));
       }
       o.go = damp(o.go, pace, pace > o.go ? 3 : 4, dt); o.x += Math.sin(o.yaw) * o.go * dt; o.z += Math.cos(o.yaw) * o.go * dt; if (cd < 2.6 && cd > 0.01) { o.x += (cx / cd) * (2.6 - cd); o.z += (cz / cd) * (2.6 - cd); }

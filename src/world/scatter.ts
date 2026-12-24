@@ -8,7 +8,7 @@ import { CAMP, PARK } from './camp';
 import { groundAt, groundNormal } from './terrain';
 
 export interface RockBody { x: number; y: number; z: number; r: number; yaw: number; variant: number; scale: THREE.Vector3 }
-export interface Scatter { group: THREE.Group; density(k: number, shadows: boolean): void; rocks: RockBody[]; /** outermost points of each kind of rock */ corners: Float32Array[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number }[] }
+export interface Scatter { group: THREE.Group; density(k: number, shadows: boolean): void; rocks: RockBody[]; /** outermost points of each kind of rock */ corners: Float32Array[]; pebbles: THREE.BufferGeometry[]; palms: { x: number; y: number; z: number; /** thickness, 0.27 if not given */ r?: number }[] }
 
 
 /** One curved, tapering blade as a 3-segment strip. Colour runs from base to tip. */

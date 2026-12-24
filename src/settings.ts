@@ -1,7 +1,7 @@
 import { VIEWS, type View } from './camera';
 import { CARS, carById } from './car/cars';
 import { CLOSE } from './ui';
-import { SNOW } from './world/place';
+import { FOREST, SNOW } from './world/place';
 
 export type Quality = 'low' | 'medium' | 'high';
 export interface Options { car: string; quality: Quality; camera: View; music: boolean; sound: boolean }
@@ -9,7 +9,7 @@ export interface Options { car: string; quality: Quality; camera: View; music: b
 const LINEUP = 2;
 const KEY = 'desert-drive-settings', LEVELS: Quality[] = ['low', 'medium', 'high'];
 
-const HINT: Record<Quality, string> = { low: `Runs on older laptops and phones. Softer picture, ${SNOW ? 'fewer trees' : 'thinner grass'}, simpler shadows.`, medium: 'A good balance for most devices.', high: 'The full picture, for a gaming laptop or desktop.' };
+const HINT: Record<Quality, string> = { low: `Runs on older laptops and phones. Softer picture, ${SNOW || FOREST ? 'fewer trees' : 'thinner grass'}, simpler shadows.`, medium: 'A good balance for most devices.', high: 'The full picture, for a gaming laptop or desktop.' };
 
 /** The car picked last time, if any. */
 export const savedCar = () => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { car?: string; lineup?: number }; return s.lineup === LINEUP ? s.car ?? '' : ''; } catch { return ''; } };

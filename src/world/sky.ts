@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOW } from './place';
+import { FOREST, SNOW } from './place';
 import { FOG_DENSITY, shared, SKY_GLSL } from './shared';
 
 function dome(ground: string, full: boolean) {
@@ -42,10 +42,10 @@ ${full ? `
 }
 
 export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-  scene.add(dome(SNOW ? 'vec3(0.62,0.70,0.82)' : 'vec3(0.74,0.70,0.62)', true));
+  scene.add(dome(SNOW ? 'vec3(0.62,0.70,0.82)' : FOREST ? 'vec3(0.34,0.40,0.33)' : 'vec3(0.74,0.70,0.62)', true));
   const fog = new THREE.FogExp2(0, FOG_DENSITY); scene.fog = fog;
   // Ambient light comes from the same sky, with warm light bounced up off the sand. It is redrawn as the light changes.
-  const env = new THREE.Scene(); env.add(dome(SNOW ? 'vec3(0.46,0.53,0.66)' : 'vec3(0.46,0.32,0.19)', false));
+  const env = new THREE.Scene(); env.add(dome(SNOW ? 'vec3(0.46,0.53,0.66)' : FOREST ? 'vec3(0.17,0.19,0.10)' : 'vec3(0.46,0.32,0.19)', false));
   const gen = new THREE.PMREMGenerator(renderer); let map: THREE.WebGLRenderTarget | null = null, shown = new THREE.Color(-1, 0, 0), wait = 0;
 
   const sun = new THREE.DirectionalLight();
@@ -55,7 +55,7 @@ export function buildSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   /** Match the lamps, haze and ambient light to the clock. */
   const relight = (dt: number) => {
     // After sunset the sky alone would leave the ground almost black; lift it the way eyes do.
-    const sky = (shared.uSkyH.value.g + shared.uSkyZ.value.g) / 1.19; scene.environmentIntensity = (SNOW ? 0.56 : 0.74) * THREE.MathUtils.clamp(shared.uAmb.value.g / sky, 1, 1.7);
+    const sky = (shared.uSkyH.value.g + shared.uSkyZ.value.g) / 1.19; scene.environmentIntensity = (FOREST ? 1 + 1.4 * (1 - THREE.MathUtils.smoothstep(shared.uAmb.value.g, 0.45, 0.92)) + 3.2 * shared.uNight.value : 1) * (SNOW ? 0.56 : FOREST ? 0.92 : 0.74) * THREE.MathUtils.clamp(shared.uAmb.value.g / sky, 1, 1.7);
     const c = shared.uSunCol.value, k = Math.max(c.r, c.g, c.b, 1e-4); sun.color.setRGB(c.r / k, c.g / k, c.b / k); sun.intensity = k; fog.color.copy(shared.uFogCol.value);
     const a = shared.uSkyH.value, z = shared.uSkyZ.value, moved = (Math.abs(a.r - shown.r) + Math.abs(a.g - shown.g) + Math.abs(z.b - shown.b)) / (a.r + a.g + z.b); wait -= dt;
     if (moved > 0.02 && wait <= 0) { shown.setRGB(a.r, a.g, z.b); wait = 0.12; const old = map; map = gen.fromScene(env, 0, 0.1, 10); scene.environment = map.texture; old?.dispose(); }

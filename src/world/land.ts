@@ -1,11 +1,12 @@
 import { fbm, noise2 } from './noise';
-import { SNOW } from './place';
+import { forestParts } from './forestland';
+import { FOREST, SNOW } from './place';
 import { snowParts } from './snowland';
 
 /** The shape of the land as plain numbers, without anything from three.js, so a worker can make it in the background. */
 
 /** Where the still waterline runs. The mountains have no sea, so there it is endlessly far away. */
-export const shoreZ = (x: number) => SNOW ? 1e5 : 60 + 14 * Math.sin(x * 0.011 + 0.6) + 7 * Math.sin(x * 0.027 + 2.1) + 2.5 * Math.sin(x * 0.071);
+export const shoreZ = (x: number) => SNOW || FOREST ? 1e5 : 60 + 14 * Math.sin(x * 0.011 + 0.6) + 7 * Math.sin(x * 0.027 + 2.1) + 2.5 * Math.sin(x * 0.071);
 
 /** The detailed play area: SIZE x SIZE metres, one height sample per metre. */
 export const SIZE = 640, X0 = -320, Z0 = -470;
@@ -19,7 +20,7 @@ export const CREST = 0.78, STOSS = 1.5, LEE1 = 1.32, LEE2 = 2.1;
 /** Ground split into parts: [everything but dunes, dune 1 phase, dune 1 height, dune 2 phase, dune 2 height]. */
 const PARTS = 5, part = new Float32Array(PARTS);
 function heightParts(x: number, z: number, out: Float32Array, o = 0) {
-  if (SNOW) return snowParts(x, z, out, o);
+  if (SNOW) return snowParts(x, z, out, o); if (FOREST) return forestParts(x, z, out, o);
   const s = z - shoreZ(x), p = -s; let h: number;
   if (s >= 0) h = s < 110 ? -0.05 * s - 0.0002 * s * s : Math.max(-22, -7.92 - (s - 110) * 0.09);
   else {
@@ -41,7 +42,7 @@ function duneTrain(x: number, z: number, L: number, H: number, seed: number, mas
   out[o + 1] = mask > 0 ? mask * H * Math.min(1, Math.max(0.04, 0.52 + 0.8 * noise2(u * 0.33 / L + 11, v * 0.45 / L + seed))) : 0;
 }
 const profile = (c: number, lee: number) => { const f = c - Math.floor(c); return f < CREST ? Math.pow(f / CREST, STOSS) : Math.pow(1 - (f - CREST) / (1 - CREST), lee); };
-const total = (p: Float32Array, o: number) => p[o] + p[o + 2] * profile(p[o + 1], LEE1) + p[o + 4] * profile(p[o + 3], LEE2);
+const total = (p: Float32Array, o: number) => FOREST ? p[o] : p[o] + p[o + 2] * profile(p[o + 1], LEE1) + p[o + 4] * profile(p[o + 3], LEE2);
 export function heightFn(x: number, z: number): number { heightParts(x, z, part); return total(part, 0); }
 
 const W1 = SIZE + 1, parts = new Float32Array(W1 * W1 * PARTS);

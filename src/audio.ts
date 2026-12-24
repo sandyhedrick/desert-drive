@@ -6,10 +6,12 @@ import { Music } from './music';
 import { RATE, type Sounds } from './sounds';
 import { FIRE as CAMPFIRE } from './world/camp';
 import { HEARTH } from './world/snowland';
-import { SNOW } from './world/place';
+import { FOREST, SNOW } from './world/place';
+import { EMBERS, FALL, shore } from './world/forestland';
+import { shared } from './world/shared';
 import { shoreZ, surfSound } from './world/surf';
 
-const FIRE = SNOW ? HEARTH : CAMPFIRE;
+const FIRE = SNOW ? HEARTH : FOREST ? EMBERS : CAMPFIRE;
 
 /**
  * Every sound is made here, from noise and short synthesised pulses; there are no recordings.
@@ -23,7 +25,7 @@ const GEARS = [15.5, 9.2, 6.2, 4.7], IDLE = 720;
 interface Voice { gain: AudioParam; tone: AudioParam; pan?: AudioParam }
 
 export class GameAudio {
-  private buf; music: Music; private ear = { x: 0, z: 0, yaw: 0 }; private breath = 0; private dive = 0; private kiteCall = 8; private settle = 4; private owl = 14;
+  private buf; music: Music; private ear = { x: 0, z: 0, yaw: 0 }; private breath = 0; private dive = 0; private kiteCall = 8; private settle = 4; private owl = 14; private song = 5;
   ctx: BaseAudioContext | null = null; muted = false;
   private out!: GainNode; private v!: Record<'sand' | 'skid' | 'splash' | 'wind' | 'grit' | 'rumble' | 'surfL' | 'surfR' | 'washL' | 'washR' | 'flame' | 'snap' | 'bugL' | 'bugR', Voice>; private motor: AudioWorkletNode | null = null; private motorGain!: GainNode; /** settles once the engine is running */ ready = Promise.resolve();
   private voice: EngineKind = SMOOTH_SIX;
@@ -33,7 +35,7 @@ export class GameAudio {
 
   constructor(s: Sounds) {
     const b = (d: Float32Array<ArrayBuffer>) => { const a = new AudioBuffer({ length: d.length, numberOfChannels: 1, sampleRate: RATE }); a.copyToChannel(d, 0); return a; };
-    this.buf = { pink: b(s.pink), brown: b(s.brown), crackle: b(s.crackle), cries: [b(s.cry0), b(s.cry1), b(s.cry2)], thump: b(s.thump), clank: b(s.clank), cricket: b(s.cricket), plunge: b(s.plunge), blow: b(s.blow), whistle: b(s.whistle), groan: b(s.groan), hoot: b(s.hoot) }; this.music = new Music(b(s.string));
+    this.buf = { pink: b(s.pink), brown: b(s.brown), crackle: b(s.crackle), cries: [b(s.cry0), b(s.cry1), b(s.cry2)], thump: b(s.thump), clank: b(s.clank), cricket: b(s.cricket), plunge: b(s.plunge), blow: b(s.blow), whistle: b(s.whistle), groan: b(s.groan), hoot: b(s.hoot), warbles: [b(s.warble0), b(s.warble1), b(s.warble2)] }; this.music = new Music(b(s.string));
   }
   start(ctx: BaseAudioContext) {
     this.ctx = ctx; this.last.clear(); this.flying = -1;
@@ -94,6 +96,11 @@ export class GameAudio {
       this.settle -= dt; if (ice > 0.7 && this.settle < 0) { this.settle = 9 + Math.random() * 13; this.hit(this.buf.groan, 0.13, 0.8 + Math.random() * 0.4, (Math.random() - 0.5) * 1.2); }
     }
 
+    if (FOREST) { // a soft rush on earth, a wet hiss in mud, a low rumble over planks
+      let mud = 0, wood = 0; for (const w of car.wheels) if (w.contact) { mud += w.mud / 4; wood += w.wood / 4; }
+      this.set(v.sand.gain, roll * (0.17 + 0.12 * mud + 0.16 * wood)); this.set(v.sand.tone, (250 + abs * 14 + 260 * mud) * (1 - 0.5 * wood)); this.set(v.skid.gain, down ? clamp((slide - 1.2) * 0.026 + (throttle ? spin * 0.007 : 0), 0, 0.12) * (1 - 0.6 * wood) : 0); this.set(v.skid.tone, 620 + slide * 40);
+    }
+
     // Landings and knocks.
     const jumped = car.pos.distanceTo(this.oldP) > abs * dt * 3 + 0.45, jolt = Math.hypot(car.vel.x - this.old.x, car.vel.z - this.old.z); this.cool -= dt;
     if (!down) { this.air += dt; this.fall = Math.min(this.fall, car.vel.y); } else { if (this.air > 0.16 && !jumped && this.cool <= 0) { const k = clamp(-this.fall / 7, 0.12, 1); this.hit(this.buf.thump, 0.65 * k, 1.1 - 0.25 * k); if (k > 0.4) this.hit(this.buf.clank, 0.10 * k, 0.8); this.cool = 0.2; } this.air = this.fall = 0; }
@@ -101,11 +108,19 @@ export class GameAudio {
     this.old.copy(car.vel); this.oldP.copy(car.pos);
 
     // Wind, and the sand it carries.
-    this.set(v.wind.gain, 0.035 + 0.13 * gust * gust + 0.05 * ss(abs, 8, 26) + 0.34 * storm, 0.25); this.set(v.wind.tone, 260 + 330 * gust + 160 * storm, 0.3); this.set(v.grit.gain, (0.012 * ss(gust, 0.5, 1) + 0.15 * storm) * (SNOW ? 0.3 : 1), 0.3); this.set(v.rumble.gain, 0.05 * gust + 0.62 * storm, 0.3);
+    this.set(v.wind.gain, 0.035 + 0.13 * gust * gust + 0.05 * ss(abs, 8, 26) + 0.34 * storm, 0.25); this.set(v.wind.tone, 260 + 330 * gust + 160 * storm, 0.3); this.set(v.grit.gain, (0.012 * ss(gust, 0.5, 1) + 0.15 * storm) * (SNOW ? 0.3 : FOREST ? 0.12 : 1), 0.3); this.set(v.rumble.gain, 0.05 * gust + 0.62 * storm, 0.3);
     // The fire.
     const fd = Math.hypot(FIRE.x - car.pos.x, FIRE.z - car.pos.z) * (1 - 0.2 * rest), fg = 1 / (1 + Math.pow(fd / 9, 2.2)), fp = side(FIRE.x, FIRE.z); this.set(v.flame.gain, fg * 0.27); this.set(v.snap.gain, fg < 0.004 ? 0 : fg * 0.3); this.set(v.flame.pan!, fp); this.set(v.snap.pan!, fp);
     if (SNOW) { // an owl at night, an eagle now and then by day, both far away
       this.owl -= dt; if (this.owl < 0) { this.owl = 24 + Math.random() * 34; if (storm < 0.2) { if (dark > 0.6) this.hit(this.buf.hoot, 0.060, 0.94 + Math.random() * 0.1, (Math.random() - 0.5) * 1.4); else if (dark < 0.2) this.hit(this.buf.whistle, 0.022, 0.70 + Math.random() * 0.08, (Math.random() - 0.5) * 1.2); } }
+    }
+    if (FOREST) {
+      // The river near by, the fall further up, leaves in the wind and rain on them.
+      const rain = shared.uRain.value, by = 1 / (1 + Math.pow(Math.max(0, shore(car.pos.x, car.pos.z)) / 13, 1.7)), fallD = Math.hypot(FALL.x - car.pos.x, FALL.z - car.pos.z), roar = 1 / (1 + Math.pow(fallD / 30, 2)), p = side(FALL.x, FALL.z), t = shared.uTime.value;
+      for (const [a, b, s] of [['surfL', 'washL', -1], ['surfR', 'washR', 1]] as const) { const near = roar * (0.65 + 0.35 * s * p), lap = 0.88 + 0.12 * Math.sin(t * 0.9 + s) * Math.sin(t * 0.37 + 2 * s); this.set(v[a].gain, 0.11 * by * lap + 0.36 * near, 0.3); this.set(v[a].tone, 520 + 380 * near, 0.3); this.set(v[b].gain, 0.018 * by * lap + 0.055 * near + 0.052 * rain + 0.006 + 0.02 * gust * gust, 0.3); this.set(v[b].tone, 1150 + 500 * near + 900 * rain, 0.4); }
+      const bugs = 0.007 * dark * (1 - rain) * (1 - 0.6 * ss(abs, 4, 14)); this.set(v.bugL.gain, bugs, 0.5); this.set(v.bugR.gain, bugs * 0.7, 0.5);
+      this.song -= dt; if (this.song < 0) { this.song = 5 + Math.random() * 13; if (dark < 0.35 && rain < 0.25 && storm < 0.2) this.hit(this.buf.warbles[Math.floor(Math.random() * 3)], 0.010 + 0.016 * Math.random(), 0.88 + Math.random() * 0.2, (Math.random() - 0.5) * 1.6); }
+      this.owl -= dt; if (this.owl < 0) { this.owl = 20 + Math.random() * 30; if (dark > 0.6 && rain < 0.4) this.hit(this.buf.hoot, 0.055, 0.94 + Math.random() * 0.1, side(42.5, -386.5) * 0.7 + (Math.random() - 0.5) * 0.5); }
     }
     if (!birds) return; // away from the beach there is only the car and the wind
 

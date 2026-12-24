@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { SNOW } from './place';
+import { FOREST, SNOW } from './place';
 
 /** Haze on a clear day; storms thicken it. Mountain air is clearer. */
-export const FOG_DENSITY = SNOW ? 0.00085 : 0.0025;
+export const FOG_DENSITY = SNOW ? 0.00085 : FOREST ? 0.0042 : 0.0025;
 const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), rgb = () => ({ value: new THREE.Color() });
 
 /** Uniform objects shared by every shader that needs to agree on the world. daylight.ts sets the light and sky ones. */
@@ -31,6 +31,7 @@ export const shared = {
   uWind: v3(0.4, 0, 0),
   uFogCol: rgb(),
   uFogDen: { value: FOG_DENSITY },
+  /** How hard it rains and how muddy the car is, 0 to 1; only in the forest. */ uRain: { value: 0 }, uMud: { value: 0 },
   /** World to car, and the strength of its head and tail lights. */
   uCarInv: { value: new THREE.Matrix4() }, uHead: rgb(), uTail: rgb(),
 };

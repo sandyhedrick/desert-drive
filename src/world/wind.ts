@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { noise2 } from './noise';
 import { FOG_DENSITY, LAMP_GLSL, shared, WIND_GLSL } from './shared';
 import { shoreZ } from './surf';
-import { SNOW } from './place';
+import { FOREST, SNOW } from './place';
 import { SIZE, WIND, X0, Z0 } from './terrain';
 
 const SPEED = 15, along = (p: THREE.Vector3) => p.x * WIND.x + p.z * WIND.y;
@@ -11,7 +11,7 @@ const ss = THREE.MathUtils.smoothstep;
 /** One source of truth for the air: gusts all the time, and a wall of blown sand that rolls through now and then. */
 export class Wind {
   gust = 0.4; /** 0-1, how deep in the storm the car is */ inStorm = 0; mesh: THREE.InstancedMesh;
-  private t = 0; private next = SNOW ? 170 : 50; private on = false; private from = 0;
+  private t = 0; private next = SNOW || FOREST ? 170 : 50; private on = false; private from = 0;
   constructor(private scene: THREE.Scene) {
     // Stacked sheets that hug the ground. Seen from above, their drifting noise adds up to a rolling volume.
     const LAYERS = 12, g = new THREE.PlaneGeometry(240, 240, 160, 160).rotateX(-Math.PI / 2);
@@ -57,12 +57,12 @@ void main(){
     if (this.on) {
       w.y += SPEED * dt; const gone = w.y - this.from;
       w.z = ss(gone, 0, 45) * (1 - ss(gone, 330, 400));
-      if (gone > 400) { this.on = false; w.z = 0; this.next = (SNOW ? 240 : 130) + Math.random() * 80; }
+      if (gone > 400) { this.on = false; w.z = 0; this.next = (SNOW || FOREST ? 240 : 130) + Math.random() * 80; }
     }
     const d = along(at) - w.y, sea = 1 - 0.8 * ss(at.z - shoreZ(at.x), -20, 25);
     const target = w.z * ss(-d, -42, -10) * (1 - ss(-d, 30, 95)) * sea; this.inStorm = THREE.MathUtils.damp(this.inStorm, target, 2, dt);
     this.gust = Math.min(1, Math.max(0.05, base) + 0.7 * this.inStorm); w.x = this.gust;
     const den = FOG_DENSITY + 0.0075 * this.inStorm; shared.uFogDen.value = den; (this.scene.fog as THREE.FogExp2).density = den;
-    this.mesh.position.set(Math.round(at.x / 3) * 3, 0, Math.round(at.z / 3) * 3); this.mesh.visible = w.z > 0.01 || this.gust > 0.45;
+    this.mesh.position.set(Math.round(at.x / 3) * 3, 0, Math.round(at.z / 3) * 3); this.mesh.visible = !FOREST && w.z > 0.01 || !FOREST && this.gust > 0.45;
   }
 }

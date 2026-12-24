@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { type Chunk, CREST, heightFn, LEE1, LEE2, SIZE, STOSS, WIND, X0, Z0 } from './land';
 import { noise2 } from './noise';
-import { SNOW } from './place';
+import { FOREST, SNOW } from './place';
+import { footing } from './forestland';
 import { shared } from './shared';
 import { surface } from './snowland';
 import { SURF_GLSL, shoreZ } from './surf';
@@ -28,6 +29,7 @@ const nrm = new THREE.Vector3();
 /** How soft the ground is under a wheel, 0 firm to 1 deep. Damp sand is firm; slip faces, crests and wind-blown patches are loose. */
 export function softness(x: number, z: number) {
   if (SNOW) { const g = surface(x, z); return (1 - g.ice) * (1 - 0.92 * g.packed) * Math.min(1, 0.72 + 0.5 * noise2(x * 0.03 + 31, z * 0.03)); } // deeper where the wind has left it
+  if (FOREST) return footing(x, z, groundAt(x, z)).soft;
   const s = z - shoreZ(x), damp = THREE.MathUtils.smoothstep(s, -15, -8); if (damp === 1) return 0; groundNormal(x, z, nrm); const steep = Math.hypot(nrm.x, nrm.z) / Math.max(nrm.y, 0.2);
   return Math.min(1, 0.28 + 0.42 * THREE.MathUtils.smoothstep(steep, 0.16, 0.42) + 0.38 * THREE.MathUtils.smoothstep(noise2(x * 0.045 + 31, z * 0.045), 0, 0.45)) * (1 - damp);
 }
