@@ -23,16 +23,18 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |
 | `src/world/birds.ts`, `tumbleweeds.ts` | Gulls, kites and tumbleweeds |
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
+| `src/map.ts` | The small round map and the way to the camp |
 | `src/touch.ts` | On-screen steering, pedals and buttons for phones and tablets |
 | `src/audio.ts` | Every sound, synthesised: engine, tyres, surf, wind, fire, gulls |
 | `src/engine.ts` | The simulated six-cylinder engine sound |
+| `tools/shrink-car.mjs` | Makes `public/models/car.glb` from the original download (kept in the git history as `patrol.glb`) |
 | `src/fx/` | Tyre tracks, sand/water spray, dust devils |
 
 ## Credits
 
 Uses [three.js](https://github.com/mrdoob/three.js) (MIT) and [Rapier](https://github.com/dimforge/rapier) (Apache-2.0).
 [folio-2025](https://github.com/brunosimon/folio-2025) (MIT) was read as a reference for vehicle setup; no code or assets were copied.
-The car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates removed. Keep this credit, and the one in the game, wherever the game is shared.
+The car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates and maker's marks removed, simplified and compressed. Keep this credit, and the one in the game, wherever the game is shared.
 Everything else, geometry and textures, is generated in code.
 
 ## Publishing

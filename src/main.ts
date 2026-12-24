@@ -12,6 +12,7 @@ import { Birds } from './world/birds';
 import { Tumbleweeds } from './world/tumbleweeds';
 import { Devils } from './fx/devils';
 import { GameAudio } from './audio';
+import { MiniMap } from './map';
 import { Touch } from './touch';
 import { Pipeline } from './render';
 import { Vehicle } from './car/vehicle';
@@ -64,17 +65,21 @@ const resize = () => { pipe.setSize(innerWidth, innerHeight, Math.min(devicePixe
 addEventListener('resize', resize); resize();
 
 const hud = document.getElementById('hud')!, stats = document.getElementById('stats')!;
-hud.innerHTML = '<b>0</b> km/h<br><span class="keys">WASD or arrows to drive · Space handbrake · R reset · T sandstorm · <span id="snd"></span> · drag to turn the camera · scroll to zoom</span><span class="thumbs">Left thumb steers · drag the view to look around · pinch to zoom</span><br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, repainted</span>';
+hud.innerHTML = '<b>0</b> km/h<br><span class="keys">WASD or arrows to drive · Space handbrake · R reset · T sandstorm · <span id="snd"></span> · drag to turn the camera · scroll to zoom</span><span class="thumbs">Left thumb steers · drag the view to look around · pinch to zoom</span><br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modified</span>';
 let touch: Touch | null = null;
 const snd = document.getElementById('snd')!, showSound = () => { snd.textContent = audio.muted ? 'M sound on' : 'M mute'; touch?.showSound(audio.muted); }; showSound();
 touch = new Touch({ reset: () => car.reset(), storm: () => wind.storm(car.pos), mute }, audio.muted); const thumbs = touch;
 const num = hud.querySelector('b')!, input = { throttle: 0, steer: 0, brake: false }, target = new THREE.Vector3();
 const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
 view.focus.copy(car.pos);
+const map = new MiniMap();
+// Until Start is pressed the camera drifts low around the car; then it rises to the driving view.
+let started = false, intro = 1, drift = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.05, turned = -0.55; const cam = { yaw: 0, pitch: 0, dist: 0 };
 let frames = 0, clock = 0, last = performance.now();
 function step(dt: number) {
   shared.uTime.value += dt;
   input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || thumbs.throttle; input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || thumbs.steer; input.brake = !!on('Space') || thumbs.brake;
+  if (!started) { input.throttle = input.steer = 0; input.brake = false; }
   camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
   devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input);
   weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust);
@@ -82,10 +87,13 @@ function step(dt: number) {
   // Look a little ahead of the car, and ease towards it so bumps never shake the camera.
   target.copy(car.pos).addScaledVector(car.vel, 0.42); target.y = car.pos.y;
   view.focus.x = THREE.MathUtils.damp(view.focus.x, target.x, 3.2, dt); view.focus.z = THREE.MathUtils.damp(view.focus.z, target.z, 3.2, dt); view.focus.y = THREE.MathUtils.damp(view.focus.y, target.y, 2, dt);
-  audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, view.yaw);
+  audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, cam.yaw);
+  map.update(dt, car.pos.x, car.pos.z, Math.atan2(car.forward.x, car.forward.z), cam.yaw);
   num.textContent = String(Math.round(Math.abs(car.speed) * 3.6));
-  const far = view.dist * tall, c = Math.cos(view.pitch) * far;
-  camera.position.set(view.focus.x - Math.sin(view.yaw) * c, view.focus.y + Math.sin(view.pitch) * far, view.focus.z - Math.cos(view.yaw) * c);
+  if (started) intro = intro < 0.001 ? 0 : THREE.MathUtils.damp(intro, 0, 2.2, dt); else turned += drift * dt;
+  cam.yaw = view.yaw + intro * turned; cam.pitch = THREE.MathUtils.lerp(view.pitch, 0.42, intro); cam.dist = THREE.MathUtils.lerp(view.dist, 27, intro);
+  const far = cam.dist * tall, c = Math.cos(cam.pitch) * far;
+  camera.position.set(view.focus.x - Math.sin(cam.yaw) * c, view.focus.y + Math.sin(cam.pitch) * far, view.focus.z - Math.cos(cam.yaw) * c);
   camera.lookAt(view.focus);
   sky.follow(view.focus, far * 1.05);
   renderer.info.reset(); pipe.render(scene, camera);
@@ -96,5 +104,8 @@ wind.mesh.visible = true; pipe.render(scene, camera); console.info(`first frame 
 let slow = 0, seen = 0; // on touch devices, trade a little sharpness for smoothness when frames run long
 const adapt = (ms: number) => { if (!thumbs.active || ms > 250) return; seen++; slow += ms; if (seen < 60) return; if (slow / seen > 24 && sharp > 0.5) { sharp = Math.max(0.5, sharp * 0.84); resize(); } seen = slow = 0; };
 renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); adapt(now - last); last = now; step(dt); frames++; clock += dt; if (clock > 0.5) { stats.textContent = `${Math.round(frames / clock)} fps · ${renderer.info.render.calls} draws`; frames = clock = 0; } });
-document.getElementById('load')!.style.opacity = '0';
-Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, devils, audio, thumbs, input } });
+const cover = document.getElementById('load')!, go = document.getElementById('go') as HTMLButtonElement;
+function begin(now = false) { if (started) return; started = true; if (now) intro = 0; document.body.classList.remove('intro'); cover.classList.add('gone'); go.blur(); setTimeout(() => cover.remove(), now ? 0 : 800); }
+cover.classList.add('ready'); go.disabled = false; go.textContent = 'Start'; go.focus({ preventScroll: true }); go.addEventListener('click', () => { wake(); begin(); });
+addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
+Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, devils, audio, thumbs, input, begin } });

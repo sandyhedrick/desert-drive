@@ -20,8 +20,7 @@ const CSS = `
 #bar{right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px}
 #touch #bar button{border-radius:22px;height:44px;min-width:62px;padding:0 12px;border-width:1px}
 .touch #hud{left:calc(16px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));bottom:auto;font-size:11px;max-width:min(46vw,300px)}
-.touch .keys,body:not(.touch) .thumbs{display:none}
-.touch #stats{top:64px}
+.touch #stats{top:200px}
 `;
 
 export class Touch {

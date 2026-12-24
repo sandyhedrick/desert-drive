@@ -123,6 +123,8 @@ uniform sampler2D uRipple, uTracks; uniform vec4 uTrackWin; uniform vec3 uSunDir
 ${SURF_GLSL}
 ${WIND_GLSL}
 float gWet, gDepth; vec3 gN;
+/** How far wave m wets the sand, y: the same edge once the water has soaked in and spread, without the small wiggles. */
+vec2 soak(float m,float x){ float a=waveAmp(m,x), n=n1(vec2(x*0.21,m*1.93)), b=8.0*a*a; return vec2(1.5+b*(0.8+0.4*n)+1.1*(n1(vec2(x*0.75,m*2.3))-0.5),1.5+b*(0.94+0.12*n)); }
 vec4 trackAt(vec2 p){ return texture2D(uTracks,p/uTrackWin.z); }
 /** Tracks fade with age: about two minutes when dry, seconds where the waves reach. */
 /** The dune profile and its slope, worked out per pixel so the crest is a true edge. Returns height 0-1, d/dphase, lee side 0-1. */
@@ -146,10 +148,11 @@ if(s>-24.0){
   float ph=(uTime+arrival(P.x))/PERIOD, mm=floor(ph), aa=(ph-mm)*PERIOD, up=-s;
   gWet=0.75*smoothstep(8.0,-1.0,up+3.0*(nB.g-0.5));
   for(int i=0;i<5;i++){
-    float R=runup(mm-float(i),P.x), a=aa+float(i)*PERIOD;
+    vec2 rr=soak(mm-float(i),P.x); float a=aa+float(i)*PERIOD, R=mix(rr.x,rr.y,smoothstep(2.0,9.0,a));
     if(up<R){
       float q=0.5+0.5*sqrt(max(0.0,1.0-max(up,0.0)/R)), leave=SWASH*pow(q,1.389), enter=SWASH*pow(1.0-q,1.389);
-      if(a>enter){ float age=max(0.0,a-leave); gWet=max(gWet,exp(-age/14.0)*(1.0-smoothstep(12.0,27.5,age))*smoothstep(0.0,0.25+0.11*age,R-up+0.9*(nC.g-0.5)));
+      if(a>enter){ float age=max(0.0,a-leave); float wet=exp(-age/14.0)*(1.0-smoothstep(12.0,27.5,age))*smoothstep(0.0,0.35+0.16*age,R-up+0.45*(nC.g-0.5));
+        gWet=1.0-(1.0-gWet)*(1.0-wet); // add up rather than take the largest, so crossing edges melt together
         foamLine=max(foamLine,exp(-age/4.5)*smoothstep(1.5,0.1,R-up)*step(0.01,age)); }
     }
   }

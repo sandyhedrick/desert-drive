@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared } from '../world/shared';
 
@@ -34,13 +35,17 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.56,0.40,0.25),gDust);`)
  * Origin at the chassis centre, +z forward. Wheels come back separately: front left, front right, rear left, rear right.
  */
 export async function buildCar() {
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/patrol.glb`), root = gltf.scene;
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/car.glb`), root = gltf.scene;
   root.scale.setScalar(SCALE); root.updateMatrixWorld(true);
   const body = new Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>(), corner: Record<string, Map<THREE.MeshStandardMaterial, THREE.BufferGeometry[]>> = { FL: new Map(), FR: new Map(), RL: new Map(), RR: new Map() };
   root.traverse((o) => {
     const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.MeshStandardMaterial; if (/^(COLIDER|numar)/.test(mat.name)) return; // the author's collision box, and the number plates
-    const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    const mat = mesh.material as THREE.MeshStandardMaterial;     const g = mesh.geometry.clone();
+    for (const [k, a] of Object.entries(g.attributes)) { // the file stores small whole numbers; unpack them before moving anything
+      if (!['position', 'normal', 'uv'].includes(k)) { g.deleteAttribute(k); continue; }
+      const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, n));
+    }
+    g.applyMatrix4(mesh.matrixWorld);
     let into = body; for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (corner[p.name]) into = corner[p.name];
     (into.get(mat) ?? into.set(mat, []).get(mat)!).push(g);
   });
