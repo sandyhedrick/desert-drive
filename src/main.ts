@@ -26,7 +26,7 @@ const pipe = new Pipeline(renderer), scene = new THREE.Scene(), camera = new THR
 
 const mark: string[] = []; let tm = performance.now(); const lap = (n: string) => { const t = performance.now(); mark.push(`${n} ${Math.round(t - tm)}`); tm = t; };
 const noise = makeNoise(); setSurfNoise(noise.data);
-const tracks = new Tracks(renderer), spray = new Spray();
+const tracks = new Tracks(renderer), spray = new Spray(matchMedia('(pointer: coarse)').matches);
 shared.uNoise.value = noise.tex; shared.uRipple.value = makeRipples(); lap('textures');
 buildField(); lap('heights');
 const sky = buildSky(scene, renderer);
@@ -83,7 +83,7 @@ function step(dt: number) {
   camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
   devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input);
   weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust);
-  tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, wind.gust);
+  tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, camera, car.group, pipe.rt.height);
   // Look a little ahead of the car, and ease towards it so bumps never shake the camera.
   target.copy(car.pos).addScaledVector(car.vel, 0.42); target.y = car.pos.y;
   view.focus.x = THREE.MathUtils.damp(view.focus.x, target.x, 3.2, dt); view.focus.z = THREE.MathUtils.damp(view.focus.z, target.z, 3.2, dt); view.focus.y = THREE.MathUtils.damp(view.focus.y, target.y, 2, dt);
