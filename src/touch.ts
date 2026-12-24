@@ -2,7 +2,7 @@
  * Touch controls: the left thumb steers, the right thumb has the pedals, and small buttons sit along the top.
  * They stay hidden until the device is a phone or tablet, or someone touches the screen.
  */
-export interface TouchActions { reset(): void; storm(): void; mute(): boolean }
+export interface TouchActions { reset(): void; storm(): void; time(): void; mute(): boolean }
 
 const CSS = `
 #touch{display:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -18,7 +18,7 @@ const CSS = `
 #stop{width:76px;height:76px;right:calc(130px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
 #hand{width:64px;height:64px;right:calc(104px + env(safe-area-inset-right));bottom:calc(114px + env(safe-area-inset-bottom))}
 #bar{right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px}
-#touch #bar button{border-radius:22px;height:44px;min-width:62px;padding:0 12px;border-width:1px}
+#touch #bar button{border-radius:22px;height:44px;min-width:58px;padding:0 10px;border-width:1px}
 .touch #hud{left:calc(16px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));bottom:auto;font-size:11px;max-width:min(46vw,300px)}
 .touch #stats{top:200px}
 `;
@@ -30,7 +30,7 @@ export class Touch {
   constructor(act: TouchActions, muted: boolean) {
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
     const root = document.createElement('div'); root.id = 'touch';
-    root.innerHTML = `<div id="steer"><div id="ring"><i></i></div></div><button id="gas">Gas</button><button id="stop">Brake<br>Reverse</button><button id="hand">Hand<br>brake</button><div id="bar"><button id="bstorm">Storm</button><button id="breset">Reset</button><button id="bmute"></button></div>`;
+    root.innerHTML = `<div id="steer"><div id="ring"><i></i></div></div><button id="gas">Gas</button><button id="stop">Brake<br>Reverse</button><button id="hand">Hand<br>brake</button><div id="bar"><button id="btime">Time</button><button id="bstorm">Storm</button><button id="breset">Reset</button><button id="bmute"></button></div>`;
     document.body.append(root); const el = (id: string) => root.querySelector<HTMLElement>('#' + id)!;
     root.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -55,7 +55,7 @@ export class Touch {
     zone.addEventListener('pointerup', let_go); zone.addEventListener('pointercancel', let_go); zone.addEventListener('lostpointercapture', let_go);
 
     const press = (id: string, f: () => void) => el(id).addEventListener('click', () => { f(); el(id).blur(); });
-    press('breset', act.reset); press('bstorm', act.storm); press('bmute', () => this.showSound(act.mute())); this.showSound(muted);
+    press('breset', act.reset); press('bstorm', act.storm); press('btime', act.time); press('bmute', () => this.showSound(act.mute())); this.showSound(muted);
     if (matchMedia('(pointer: coarse)').matches) this.show(true);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.show(true); }, true);
     addEventListener('keydown', () => this.show(false));

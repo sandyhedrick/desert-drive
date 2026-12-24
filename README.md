@@ -6,7 +6,7 @@ A browser driving game: a 4x4 on a procedurally built desert coast, seen from a 
     npm run dev      # http://localhost:5199
     npm run build    # type-check and production build
 
-**Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, M mute, drag to turn the camera, scroll to zoom, P frame rate.
+**Controls:** WASD or arrows to drive, Space handbrake, R reset (Shift+R back to the start), T sandstorm, N next time of day, L lights, M mute, drag to turn the camera, scroll to zoom, P frame rate.
 On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinch to zoom.
 
 ## Where things are
@@ -17,7 +17,10 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/surf.ts` | The wave model, in GLSL for drawing and in TypeScript for the car. Change both together |
 | `src/world/ocean.ts` | Water surface and foam |
 | `src/world/scatter.ts` | Rocks, grass, shrubs, palms |
-| `src/world/shared.ts` | Sun, haze and shared shader inputs |
+| `src/world/shared.ts` | Shader inputs that everything shares: light, sky, haze, wind, the car's lamps |
+| `src/world/daylight.ts` | The clock: sun, moon and all sky and light colours by hour. Edit the table there to change a look |
+| `src/world/sky.ts` | Draws the sky, stars and moon, and the shadows and ambient light that follow them |
+| `src/car/lights.ts` | Headlights, tail and brake lights |
 | `src/car/vehicle.ts` | Physics and grip tuning |
 | `src/car/model.ts` | Loads the Patrol model, repaints it and adds dust |
 | `src/world/wind.ts` | Gusts and sandstorms; everything that moves in the air reads from here |

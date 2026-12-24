@@ -14,7 +14,7 @@ export class Devils {
     for (let i = 0; i < COUNT; i++) this.list.push({ x: 0, z: 0, age: 1, life: 0, size: 1, turn: 0, wait: 3 + i * 14 });
     const q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.instanceCount = COUNT * EACH;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uSunCol: shared.uSunCol, uD: { value: this.u } }, transparent: true, depthWrite: false,
+      uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uSunCol: shared.uSunCol, uAmb: shared.uAmb, uD: { value: this.u } }, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */ `uniform vec4 uD[${COUNT}]; uniform float uTime; varying vec2 u; varying float vA,vS,vLit;
 float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
@@ -32,9 +32,9 @@ void main(){
   float r=b*6.283+uTime*1.5; mat2 m=mat2(cos(r),sin(r),-sin(r),cos(r)); u=position.xy*2.0;
   vec4 v=viewMatrix*vec4(p,1.0); v.xy+=m*position.xy*size; v.z+=0.4; gl_Position=S<0.02?vec4(2.0,2.0,2.0,1.0):projectionMatrix*v;
 }`,
-      fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform vec3 uSunCol; varying vec2 u; varying float vA,vS,vLit;
+      fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform vec3 uSunCol,uAmb; varying vec2 u; varying float vA,vS,vLit;
 void main(){ float r=length(u); if(r>1.0) discard; float n=texture2D(uNoise,u*0.075+vS*vec2(5.3,3.7)).g;
-  float a=vA*smoothstep(1.0,0.1,r+(n-0.42)*2.2); vec3 c=vec3(0.90,0.63,0.38)*(uSunCol*0.20*vLit*(0.6+0.8*n)+vec3(0.17,0.19,0.21)); gl_FragColor=vec4(c*a,a); }`,
+  float a=vA*smoothstep(1.0,0.1,r+(n-0.42)*2.2); vec3 c=vec3(0.90,0.63,0.38)*(uSunCol*0.20*vLit*(0.6+0.8*n)+vec3(0.17,0.19,0.21)*uAmb); gl_FragColor=vec4(c*a,a); }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }

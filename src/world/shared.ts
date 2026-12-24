@@ -1,34 +1,51 @@
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(-0.82, 0.45, 0.34).normalize();
-export const SUN_COLOR = new THREE.Color(1.0, 0.76, 0.505);
-export const SUN_INTENSITY = 5.5;
-export const FOG_COLOR = new THREE.Color(0.875, 0.73, 0.59);
+/** Haze on a clear day; storms thicken it. */
 export const FOG_DENSITY = 0.0025;
+const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) }), rgb = () => ({ value: new THREE.Color() });
 
-/** Uniform objects shared by every shader that needs to agree on the world. */
+/** Uniform objects shared by every shader that needs to agree on the world. daylight.ts sets the light and sky ones. */
 export const shared = {
   uTime: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
   uHeight: { value: null as THREE.Texture | null },
   uRipple: { value: null as THREE.Texture | null },
-  uSunDir: { value: SUN_DIR },
-  uSunCol: { value: SUN_COLOR.clone().multiplyScalar(SUN_INTENSITY) },
+  /** Towards the main light, which is the sun by day and the moon by night, and its colour times strength. */
+  uSunDir: v3(0, 1, 0),
+  uSunCol: rgb(),
+  /** Light from the whole sky, 1 in the afternoon. */
+  uAmb: rgb(),
+  /** Towards the sun itself, even when it has set; the moon; how much of the stars shows. */
+  uSolar: v3(0, 1, 0), uMoon: v3(0, 1, 0), uNight: { value: 0 },
+  /** Sky colours: near the horizon, overhead, around the sun, and the glare right beside it. */
+  uSkyH: rgb(), uSkyZ: rgb(), uSkyW: rgb(), uSkyG: rgb(),
   uTracks: { value: null as THREE.Texture | null },
   /** xy: centre of the track window, z: its size in metres, w: texel size */
   uTrackWin: { value: new THREE.Vector4(0, 0, 128, 128 / 2048) },
   /** See wind.ts */
-  uWind: { value: new THREE.Vector3(0.4, 0, 0) },
-  uFogCol: { value: FOG_COLOR },
+  uWind: v3(0.4, 0, 0),
+  uFogCol: rgb(),
   uFogDen: { value: FOG_DENSITY },
+  /** World to car, and the strength of its head and tail lights. */
+  uCarInv: { value: new THREE.Matrix4() }, uHead: rgb(), uTail: rgb(),
 };
 
 export const SKY_GLSL = /* glsl */ `
-vec3 skyColor(vec3 d, vec3 sunDir){
-  float y=max(d.y,0.0), mu=max(dot(d,sunDir),0.0);
-  vec3 c=mix(vec3(0.88,0.74,0.63),vec3(0.35,0.45,0.72),pow(smoothstep(0.0,0.75,y),0.55));
-  c=mix(c,vec3(1.0,0.80,0.56),0.45*pow(mu,5.0)*(1.0-0.5*y));
-  return c+vec3(1.0,0.8,0.55)*0.8*pow(mu,48.0);
+uniform vec3 uSkyH,uSkyZ,uSkyW,uSkyG,uSolar;
+vec3 skyColor(vec3 d){
+  float y=max(d.y,0.0), mu=max(dot(d,uSolar),0.0);
+  vec3 c=mix(uSkyH,uSkyZ,pow(smoothstep(0.0,0.75,y),0.55));
+  c=mix(c,uSkyW,0.45*pow(mu,5.0)*(1.0-0.5*y));
+  return c+uSkyG*pow(mu,48.0);
+}`;
+
+/** Light that the car's lamps put on dust and water, which are not drawn with the standard lights. */
+export const LAMP_GLSL = /* glsl */ `
+uniform mat4 uCarInv; uniform vec3 uHead,uTail;
+vec3 lampLight(vec3 w){
+  vec3 p=(uCarInv*vec4(w,1.0)).xyz; float z=p.z-1.9, b=-p.z-1.7, s=0.85+0.42*max(z,0.0), up=(p.y-0.3)/(0.55+0.16*max(z,0.0));
+  vec3 q=vec3(p.x,p.y-0.3,min(p.z+2.0,0.0));
+  return uHead*smoothstep(0.0,1.2,z)*exp(-p.x*p.x/(s*s)-up*up)/(1.0+0.012*z*z)+uTail*smoothstep(-0.3,0.5,b)/(0.5+1.4*dot(q,q));
 }`;
 
 /** uWind: x gust strength 0-1, y how far the storm has travelled downwind, z storm strength 0-1 */

@@ -24,6 +24,8 @@ export class MiniMap {
     }
     c.putImageData(im, 0, 0);
   }
+  /** Turn the map down at night so it does not glare. */
+  dim(dark: number) { this.cv.style.filter = `brightness(${(1 - 0.45 * dark).toFixed(2)}) drop-shadow(0 1px 4px #0006)`; }
   update(dt: number, x: number, z: number, heading: number, yaw: number) {
     if ((this.wait -= dt) > 0) return; this.wait = 0.045; const css = this.cv.clientWidth; if (!css) return;
     const dpr = Math.min(devicePixelRatio, 2), px = Math.round(css * dpr); if (this.cv.width !== px) this.cv.width = this.cv.height = px;

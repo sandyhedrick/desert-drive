@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { makeNoise, makeRipples } from './world/noise';
 import { shared } from './world/shared';
 import { setSurfNoise } from './world/surf';
-import { buildField, buildTerrain, WIND } from './world/terrain';
+import { buildField, buildTerrain, groundAt, WIND } from './world/terrain';
 import { buildOcean } from './world/ocean';
 import { buildScatter } from './world/scatter';
 import { buildCamp } from './world/camp';
 import { buildSky } from './world/sky';
+import { Daylight } from './world/daylight';
 import { Wind } from './world/wind';
 import { Birds } from './world/birds';
 import { Crabs } from './world/crabs';
@@ -18,6 +19,7 @@ import { MiniMap } from './map';
 import { Touch } from './touch';
 import { Pipeline } from './render';
 import { Vehicle } from './car/vehicle';
+import { CarLights } from './car/lights';
 import { Tracks } from './fx/tracks';
 import { Spray } from './fx/spray';
 
@@ -31,10 +33,10 @@ const noise = makeNoise(); setSurfNoise(noise.data);
 const tracks = new Tracks(renderer), spray = new Spray(matchMedia('(pointer: coarse)').matches);
 shared.uNoise.value = noise.tex; shared.uRipple.value = makeRipples(); lap('textures');
 buildField(); lap('heights');
-const sky = buildSky(scene, renderer);
+const day = new Daylight(), sky = buildSky(scene, renderer);
 scene.add(buildTerrain(), buildOcean()); lap('meshes');
 const scatter = buildScatter(); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
-const car = await Vehicle.create(scatter, camp.solids, 2, 53, 1.3); scene.add(car.group);
+const car = await Vehicle.create(scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, matchMedia('(pointer: coarse)').matches);
 const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
 const crabs = new Crabs(car.pos), dolphins = new Dolphins(car.pos), splash = spray.splash.bind(spray); scene.add(crabs.mesh, dolphins.mesh); lap('animals');
 
@@ -49,11 +51,11 @@ dom.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, { x: e.cli
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) dom.addEventListener(n, (e) => fingers.delete(e.pointerId));
 dom.addEventListener('pointermove', (e) => {
   const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y, was = fingers.size === 2 ? spread() : 0; f.x = e.clientX; f.y = e.clientY;
-  if (was) zoom(was / spread()); else if (fingers.size === 1) { view.yaw -= dx * 0.005; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, 0.2, 1.45); }
+  if (was) zoom(was / spread()); else if (fingers.size === 1) { view.yaw -= dx * 0.005; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, 0.03, 1.45); }
 });
 dom.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
 const keys = new Set<string>();
-addEventListener('keydown', (e) => { keys.add(e.code); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'KeyT') wind.storm(car.pos); if (e.code === 'KeyR') car.reset(e.shiftKey); if (e.code === 'KeyP') stats.style.display = stats.style.display === 'block' ? 'none' : 'block'; }); addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', (e) => { keys.add(e.code); if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.code === 'KeyT') wind.storm(car.pos); if (e.code === 'KeyN' && !e.repeat) day.skip(); if (e.code === 'KeyL' && !e.repeat) lights.toggle(); if (e.code === 'KeyR') car.reset(e.shiftKey); if (e.code === 'KeyP') stats.style.display = stats.style.display === 'block' ? 'none' : 'block'; }); addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 // Browsers only allow sound after the player does something, so it starts on the first key or click.
 const quiet = () => { try { return localStorage.getItem('desert-drive-muted') === '1'; } catch { return false; } }; audio.muted = quiet();
@@ -68,11 +70,11 @@ const resize = () => { pipe.setSize(innerWidth, innerHeight, Math.min(devicePixe
 addEventListener('resize', resize); resize();
 
 const hud = document.getElementById('hud')!, stats = document.getElementById('stats')!;
-hud.innerHTML = '<b>0</b> km/h<br><span class="keys">WASD or arrows to drive · Space handbrake · R reset · T sandstorm · <span id="snd"></span> · drag to turn the camera · scroll to zoom</span><span class="thumbs">Left thumb steers · drag the view to look around · pinch to zoom</span><br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modified</span>';
+hud.innerHTML = '<b>0</b> km/h · <span id="clock">16:00</span><br><span class="keys">WASD or arrows to drive · Space handbrake · R reset · T sandstorm · N time of day · L lights · <span id="snd"></span> · drag to turn the camera · scroll to zoom</span><span class="thumbs">Left thumb steers · drag the view to look around · pinch to zoom</span><br><span style="opacity:.65">Car: <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a style="color:inherit;pointer-events:auto" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modified</span>';
 let touch: Touch | null = null;
 const snd = document.getElementById('snd')!, showSound = () => { snd.textContent = audio.muted ? 'M sound on' : 'M mute'; touch?.showSound(audio.muted); }; showSound();
-touch = new Touch({ reset: () => car.reset(), storm: () => wind.storm(car.pos), mute }, audio.muted); const thumbs = touch;
-const num = hud.querySelector('b')!, input = { throttle: 0, steer: 0, brake: false }, target = new THREE.Vector3();
+touch = new Touch({ reset: () => car.reset(), storm: () => wind.storm(car.pos), time: () => day.skip(), mute }, audio.muted); const thumbs = touch;
+const num = hud.querySelector('b')!, clock_ = document.getElementById('clock')!, input = { throttle: 0, steer: 0, brake: false }, target = new THREE.Vector3();
 const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
 view.focus.copy(car.pos);
 const map = new MiniMap();
@@ -83,8 +85,8 @@ function step(dt: number) {
   shared.uTime.value += dt;
   input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || thumbs.throttle; input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || thumbs.steer; input.brake = !!on('Space') || thumbs.brake;
   if (!started) { input.throttle = input.steer = 0; input.brake = false; }
-  camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
-  devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input);
+  day.update(dt, started); sky.relight(dt); camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
+  devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input); car.group.updateMatrixWorld(); lights.update(dt, day.dark, wind.inStorm, input.brake || (input.throttle !== 0 && Math.sign(input.throttle) !== Math.sign(car.speed) && Math.abs(car.speed) > 1.2), car.group);
   weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust); crabs.update(dt, car.pos, car.speed); dolphins.update(dt, car.pos, splash);
   tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, camera, car.group, pipe.rt.height);
   // Look a little ahead of the car, and ease towards it so bumps never shake the camera.
@@ -92,11 +94,12 @@ function step(dt: number) {
   view.focus.x = THREE.MathUtils.damp(view.focus.x, target.x, 3.2, dt); view.focus.z = THREE.MathUtils.damp(view.focus.z, target.z, 3.2, dt); view.focus.y = THREE.MathUtils.damp(view.focus.y, target.y, 2, dt);
   audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, cam.yaw);
   map.update(dt, car.pos.x, car.pos.z, Math.atan2(car.forward.x, car.forward.z), cam.yaw);
-  num.textContent = String(Math.round(Math.abs(car.speed) * 3.6));
+  num.textContent = String(Math.round(Math.abs(car.speed) * 3.6)); if (clock_.textContent !== day.label) clock_.textContent = day.label, map.dim(day.dark);
   if (started) intro = intro < 0.001 ? 0 : THREE.MathUtils.damp(intro, 0, 2.2, dt); else turned += drift * dt;
   cam.yaw = view.yaw + intro * turned; cam.pitch = THREE.MathUtils.lerp(view.pitch, 0.42, intro); cam.dist = THREE.MathUtils.lerp(view.dist, 27, intro);
   const far = cam.dist * tall, c = Math.cos(cam.pitch) * far;
   camera.position.set(view.focus.x - Math.sin(cam.yaw) * c, view.focus.y + Math.sin(cam.pitch) * far, view.focus.z - Math.cos(cam.yaw) * c);
+  camera.position.y = Math.max(camera.position.y, Math.max(0, groundAt(camera.position.x, camera.position.z)) + 1.1); // stay above sand and sea
   camera.lookAt(view.focus);
   sky.follow(view.focus, far * 1.05);
   renderer.info.reset(); pipe.render(scene, camera);
@@ -111,4 +114,4 @@ const cover = document.getElementById('load')!, go = document.getElementById('go
 function begin(now = false) { if (started) return; started = true; if (now) intro = 0; document.body.classList.remove('intro'); cover.classList.add('gone'); go.blur(); setTimeout(() => cover.remove(), now ? 0 : 800); }
 cover.classList.add('ready'); go.disabled = false; go.textContent = 'Start'; go.focus({ preventScroll: true }); go.addEventListener('click', () => { wake(); begin(); });
 addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
-Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });
+Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, day, lights, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });

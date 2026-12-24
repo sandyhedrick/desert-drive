@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { shared, SKY_GLSL } from './shared';
+import { LAMP_GLSL, shared, SKY_GLSL } from './shared';
 import { SURF_GLSL } from './surf';
 import { SIZE, X0, Z0 } from './terrain';
 
@@ -49,7 +49,8 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);
 }`,
     fragmentShader: /* glsl */ `
-uniform vec3 uSunDir,uSunCol,uFogCol; uniform float uFogDen;
+uniform vec3 uSunDir,uSunCol,uAmb,uFogCol; uniform float uFogDen,uNight; uniform vec3 uMoon;
+${LAMP_GLSL}
 ${SURF_GLSL}
 ${SKY_GLSL}
 varying vec3 vP, vN; varying float vS, vGround; varying vec3 vFoam;
@@ -66,15 +67,15 @@ void main(){
   vec3 N=normalize(vN+vec3(a.x+b.x,0.0,a.y+b.y)*vec3(1.0,0.0,1.0)*calm);
   float NV=max(dot(N,V),0.0), F=0.02+0.98*pow(1.0-NV,5.0);
   vec3 R=reflect(-V,N); R.y=abs(R.y);
-  vec3 light=uSunCol*max(uSunDir.y,0.0)*0.32+vec3(0.34,0.42,0.52)*0.9;
+  vec3 light=uSunCol*max(uSunDir.y,0.0)*0.32+vec3(0.34,0.42,0.52)*0.9*uAmb, lamp=lampLight(vP);
   // Colour scattered back from the water itself, building up with depth.
   float body=1.0-exp(-depth*0.85);
   vec3 scat=mix(vec3(0.045,0.36,0.35),vec3(0.006,0.095,0.165),smoothstep(0.6,7.0,depth));
   scat+=vec3(0.05,0.26,0.20)*vFoam.z*0.9; // sun shining through the thin wave face
   body=max(body,0.7*vFoam.z);
-  vec3 hv=normalize(V+uSunDir); float nh=max(dot(N,hv),0.0);
+  vec3 hv=normalize(V+(uNight>0.3&&uSolar.y<0.0?uMoon:uSunDir)); float nh=max(dot(N,hv),0.0);
   vec3 spec=uSunCol*(pow(nh,420.0)*5.0+pow(nh,60.0)*0.16)*smoothstep(0.0,0.06,depth);
-  vec3 col=scat*light*body+skyColor(R,uSunDir)*F+spec; float al=clamp(body+F,0.0,1.0);
+  vec3 col=scat*(light+lamp*0.5)*body+skyColor(R)*F+spec; float al=clamp(body+F,0.0,1.0);
 
   // Foam. The lace pattern is carried up and down the beach with the water.
   float sp=vS+w*0.85*smoothstep(9.0,-1.0,vS); vec2 fp=vec2(x,sp);
@@ -89,7 +90,7 @@ void main(){
   float foam=clamp(1.0-smoothstep(amt*0.62-0.10,amt*0.62+0.05,lace),0.0,1.0)*smoothstep(0.03,0.22,amt);
   foam=max(foam,smoothstep(0.75,1.25,amt)*0.95);
   vec3 fn=normalize(N+vec3(grain-0.5,0.0,l2-0.5)*0.55);
-  vec3 fc=vec3(0.95,0.96,0.95)*(uSunCol*max(dot(fn,uSunDir),0.0)*0.31+vec3(0.36,0.42,0.50)*0.85)*(0.80+0.28*grain);
+  vec3 fc=vec3(0.95,0.96,0.95)*(uSunCol*max(dot(fn,uSunDir),0.0)*0.31+vec3(0.36,0.42,0.50)*0.85*uAmb+lamp*0.8)*(0.80+0.28*grain);
   foam*=0.94; col=mix(col,fc,foam); al=mix(al,1.0,foam);
   float soft=vS<0.5?smoothstep(0.0,0.10,k):1.0; col*=soft; al*=soft;
   float fg=1.0-exp(-uFogDen*uFogDen*dist*dist); col=mix(col,uFogCol*al,fg);

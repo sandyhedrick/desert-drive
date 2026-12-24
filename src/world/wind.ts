@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { noise2 } from './noise';
-import { FOG_DENSITY, shared, WIND_GLSL } from './shared';
+import { FOG_DENSITY, LAMP_GLSL, shared, WIND_GLSL } from './shared';
 import { shoreZ } from './surf';
 import { SIZE, WIND, X0, Z0 } from './terrain';
 
@@ -23,7 +23,7 @@ void main(){
   float h=max(textureLod(uHeight,(p-vec2(${X0.toFixed(1)},${Z0.toFixed(1)})+0.5)/${(SIZE + 1).toFixed(1)},0.0).r,0.0);
   vP=vec3(p.x,h+0.8+pow(vL,1.5)*10.0,p.y); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);
 }`,
-      fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSunCol; varying vec3 vP; varying float vL; varying vec2 vC;
+      fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSunCol,uAmb; ${LAMP_GLSL} varying vec3 vP; varying float vL; varying vec2 vC;
 ${WIND_GLSL}
 void main(){
   vec2 q=vec2(dot(vP.xz,vec2(0.8,-0.6)),dot(vP.xz,vec2(0.6,0.8)));
@@ -40,7 +40,7 @@ void main(){
   float al=(d*band*(0.24-0.09*vL)*near+veil*c.g)*(1.0-smoothstep(0.72,1.0,length(vC)));
   if(al<0.004) discard;
   float lit=0.42+0.62*vL+1.10*(b.g-0.45)+0.50*(c.a-0.5); // hollows in the cloud are shaded, its tops catch the sun
-  vec3 col=vec3(0.96,0.735,0.50)*(uSunCol*0.27*max(lit,0.12)+vec3(0.17,0.19,0.22));
+  vec3 col=vec3(0.96,0.735,0.50)*(uSunCol*0.27*max(lit,0.12)+vec3(0.17,0.19,0.22)*uAmb+lampLight(vP)*0.7*max(lit,0.3));
   gl_FragColor=vec4(col*al,al);
 }`,
     });

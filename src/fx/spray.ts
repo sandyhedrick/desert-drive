@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { WheelState } from '../car/vehicle';
-import { shared } from '../world/shared';
+import { LAMP_GLSL, shared } from '../world/shared';
 import { shoreZ } from '../world/surf';
 import { groundAt, SIZE, WIND, X0, Z0 } from '../world/terrain';
 
@@ -39,29 +39,30 @@ vec3 flight(float kind,float t){
   float k=kind==4.0?1.3:0.5, e=(1.0-exp(-k*t))/k; return vec3(pa.x+pb.x*e,pa.y+pb.y*t-4.9*t*t,pa.z+pb.z*e);
 }`;
 const TINT = /* glsl */ `
-uniform vec3 uSunCol;
+uniform vec3 uSunCol,uAmb; uniform float uLit;
+${LAMP_GLSL}
 /** The colour of the sand it came from: golden in the dunes, paler by the sea, dark when damp. */
 vec3 sandTint(float beach,float wet){ vec3 c=mix(vec3(0.76,0.52,0.305),vec3(0.80,0.625,0.41),beach); return mix(c,pow(c,vec3(1.28))*0.52,wet); }`;
 const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
 
 export class Spray {
-  mesh = new THREE.Group(); private solid: Pool; private haze: Pool; private carry = new Float32Array(16); private air = [0, 0, 0, 0]; private inv = { value: new THREE.Matrix4() }; private px = { value: 0.001 };
+  mesh = new THREE.Group(); private solid: Pool; private haze: Pool; private carry = new Float32Array(16); private air = [0, 0, 0, 0]; private px = { value: 0.001 }; private lit = { value: 1 };
 
   /** `lean` is for phones: fewer particles and no dust shadow. */
   constructor(private lean: boolean) {
     this.solid = new Pool(lean ? 3000 : 7000); this.haze = new Pool(lean ? 260 : 620);
     const add = (geo: THREE.BufferGeometry, order: number, vertexShader: string, fragmentShader: string, extra = {}) => {
-      const { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir } = shared, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir, uCarInv: this.inv, uPx: this.px }, ...BLEND, vertexShader: MOVE + vertexShader, fragmentShader: TINT + fragmentShader, ...extra }));
+      const { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir, uAmb, uCarInv, uHead, uTail } = shared, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uTime, uWind, uHeight, uNoise, uSunCol, uSunDir, uAmb, uCarInv, uHead, uTail, uPx: this.px, uLit: this.lit }, ...BLEND, vertexShader: MOVE + vertexShader, fragmentShader: TINT + fragmentShader, ...extra }));
       m.frustumCulled = false; m.renderOrder = order; this.mesh.add(m);
     };
 
     // Sand and water: grains drawn as short streaks along their path, torn sheets of sand, round drops and mist.
     add(this.solid.geo, 5, /* glsl */ `
-uniform float uPx; varying vec2 u; varying vec4 vk; varying vec3 vs;
+uniform float uPx; varying vec2 u; varying vec4 vk; varying vec3 vs,vW;
 void main(){
-  float t=uTime-pa.w, life=pb.w, kind=floor(pc.y), seed=fract(pc.y); u=position.xy*2.0; vk=vec4(kind,seed,t/life,1.0); vs=vec3(pc.zw,0.0);
+  float t=uTime-pa.w, life=pb.w, kind=floor(pc.y), seed=fract(pc.y); u=position.xy*2.0; vk=vec4(kind,seed,t/life,1.0); vs=vec3(pc.zw,0.0); vW=pa.xyz;
   if(t<0.0||t>=life){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
-  vec3 p=flight(kind,t); vec4 m=viewMatrix*vec4(p,1.0);
+  vec3 p=flight(kind,t); vW=p; vec4 m=viewMatrix*vec4(p,1.0);
   if(kind==1.0||kind==4.0){
     vec4 q=viewMatrix*vec4(flight(kind,max(t-(kind==1.0?0.020:0.035),0.0)),1.0); vec2 d=m.xy-q.xy; float l=length(d); d=l>1e-4?d/l:vec2(0.0,1.0); vec2 n=vec2(-d.y,d.x);
     float w=pc.x, fine=-m.z*uPx*1.15; if(kind==4.0) w*=0.55+1.9*sqrt(t/life); else { vk.w=min(1.0,w/fine); w=max(w,fine); } // never thinner than a pixel, only fainter
@@ -71,16 +72,16 @@ void main(){
   }
   gl_Position=projectionMatrix*m;
 }`, /* glsl */ `
-uniform sampler2D uNoise; varying vec2 u; varying vec4 vk; varying vec3 vs;
+uniform sampler2D uNoise; varying vec2 u; varying vec4 vk; varying vec3 vs,vW;
 void main(){
-  float r=length(u), t=vk.z, a, kind=floor(vk.x+0.5); vec3 col, amb=vec3(0.20,0.23,0.27);
-  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(uSunCol*0.24+amb); }
+  float r=length(u), t=vk.z, a, kind=floor(vk.x+0.5); vec3 col, amb=vec3(0.20,0.23,0.27)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)+lampLight(vW)*0.8;
+  if(kind==1.0){ a=(1.0-smoothstep(0.35,1.0,r))*vk.w*(1.0-0.5*t*t); col=sandTint(vs.x,vs.y)*(vk.y<0.45?0.42+0.5*vk.y:0.75+0.85*vk.y)*(uSunCol*uLit*0.24+amb); }
   else if(kind==4.0){ // a sheet: solid at first, then full of holes, then threads
     vec4 n=texture2D(uNoise,u*vec2(0.13,0.075)+vk.y*vec2(7.3,3.1)), f=texture2D(uNoise,u*vec2(0.42,0.20)+vk.y*vec2(2.7,9.1)); float body=n.g*0.55+f.a*0.45;
-    a=smoothstep(0.0,0.16,body-0.12-0.40*t-0.42*r*r)*smoothstep(1.0,0.75,r)*(1.0-t*t)*smoothstep(0.0,0.06,t)*0.70; col=sandTint(vs.x,vs.y)*(uSunCol*(0.05+0.33*smoothstep(0.30,0.72,f.a*0.6+n.g*0.4)+0.06*u.y)+amb*0.8);
+    a=smoothstep(0.0,0.16,body-0.12-0.40*t-0.42*r*r)*smoothstep(1.0,0.75,r)*(1.0-t*t)*smoothstep(0.0,0.06,t)*0.70; col=sandTint(vs.x,vs.y)*(uSunCol*uLit*(0.05+0.33*smoothstep(0.30,0.72,f.a*0.6+n.g*0.4)+0.06*u.y)+amb*0.8);
   }
   else { float n=texture2D(uNoise,u*0.085+vk.y*vec2(7.3,3.1)).g, f=(1.0-t)*min(1.0,t*9.0); bool drop=kind==2.0;
-    a=drop?0.85*(1.0-t)*(1.0-smoothstep(0.55,1.0,r)):0.20*f*smoothstep(1.0,0.1,r+(n-0.42)*2.6); col=vec3(0.92,0.955,0.975)*(uSunCol*0.235*(0.55+0.9*n)+amb); }
+    a=drop?0.85*(1.0-t)*(1.0-smoothstep(0.55,1.0,r)):0.20*f*smoothstep(1.0,0.1,r+(n-0.42)*2.6); col=vec3(0.92,0.955,0.975)*(uSunCol*uLit*0.235*(0.55+0.9*n)+amb); }
   if(r>1.0||a<0.004) discard; gl_FragColor=vec4(col*a,a);
 }`);
 
@@ -95,7 +96,7 @@ void main(){
   vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
   vW=p+(X*position.x+Y*position.y*0.82)*s; vL=(viewMatrix*vec4(uSunDir,0.0)).xyz; vec4 m=viewMatrix*vec4(vW,1.0); vN=smoothstep(2.5,8.0,-m.z); gl_Position=projectionMatrix*m;
 }`, /* glsl */ `
-uniform sampler2D uNoise; uniform mat4 uCarInv; varying vec2 u; varying vec3 vk; varying vec3 vW; varying vec2 vs; varying vec3 vL; varying float vG; varying float vN;
+uniform sampler2D uNoise; varying vec2 u; varying vec3 vk; varying vec3 vW; varying vec2 vs; varying vec3 vL; varying float vG; varying float vN;
 float lumps(vec2 p){ vec2 o=vk.x*vec2(7.3,3.1), c=vec2(vk.z*0.012,-vk.z*0.017); vec2 w=texture2D(uNoise,p*0.045+o+c).ga-0.5; return texture2D(uNoise,p*0.075+o+w*0.13).g*0.62+texture2D(uNoise,p*0.16-o+w*0.18-c*2.0).a*0.30+0.04; }
 void main(){
   float r2=dot(u,u); if(r2>1.0) discard; float t=vk.y, n=lumps(u);
@@ -104,7 +105,7 @@ void main(){
   a*=smoothstep(-0.05,0.45,vW.y-vG); vec3 q=abs((uCarInv*vec4(vW,1.0)).xyz-vec3(0.0,0.35,0.0))-vec3(0.80,0.55,1.95); a*=0.35+0.65*smoothstep(0.0,0.35,length(max(q,0.0)));
   // Light: which way this lump faces, how much dust the sun crosses to reach it, and the glow when the sun is behind.
   float to=lumps(u+vL.xy*0.32); vec3 N=normalize(vec3(u*0.85+vL.xy*(n-to)*5.0,sqrt(1.0-r2)*0.9+0.15)); float sun=clamp(dot(N,vL)*0.62+0.42,0.0,1.0), glow=pow(max(-vL.z,0.0),3.0)*(1.0-d*0.6);
-  vec3 c=sandTint(vs.x,0.0)*1.04+0.02, light=uSunCol*(0.05+0.285*sun*sun+0.12*glow)+vec3(0.19,0.215,0.26)*(0.75+0.35*u.y);
+  vec3 c=sandTint(vs.x,0.0)*1.04+0.02, light=uSunCol*uLit*(0.05+0.285*sun*sun+0.12*glow)+vec3(0.19,0.215,0.26)*uAmb*mix(vec3(1.9,1.55,1.3),vec3(1.0),uLit)*(0.75+0.35*u.y)+lampLight(vW)*(0.45+0.8*n);
   gl_FragColor=vec4(c*light*a,a);
 }`);
 
@@ -115,10 +116,10 @@ void main(){
 varying vec2 u; varying vec2 vk; uniform vec3 uSunDir; ${GROW}
 void main(){
   float t=uTime-pa.w, life=pb.w; u=position.xy*2.0; vk=vec2(fract(pc.y),t/life); if(t<0.0||t>=life){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
-  float s=grow(t/life); vec3 p=flight(0.0,t); float h=groundH(p.xz), up=max(p.y-h,s*0.20); vec2 q=p.xz-uSunDir.xz/uSunDir.y*up+position.xy*s*1.15; gl_Position=projectionMatrix*viewMatrix*vec4(q.x,groundH(q)+0.05,q.y,1.0);
+  float s=grow(t/life); vec3 p=flight(0.0,t); float h=groundH(p.xz), up=max(p.y-h,s*0.20); vec2 q=p.xz-uSunDir.xz/max(uSunDir.y,0.22)*up+position.xy*s*1.15; gl_Position=projectionMatrix*viewMatrix*vec4(q.x,groundH(q)+0.05,q.y,1.0);
 }`, /* glsl */ `
 uniform sampler2D uNoise; varying vec2 u; varying vec2 vk;
-void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0.075+vk.x*vec2(7.3,3.1)).g, a=smoothstep(0.0,0.8,(1.0-r2)+(n-0.5))*smoothstep(0.0,0.07,vk.y)*pow(1.0-vk.y,1.6)*0.11; gl_FragColor=vec4(vec3(0.035,0.03,0.04)*a,a); }`, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0.075+vk.x*vec2(7.3,3.1)).g, a=smoothstep(0.0,0.8,(1.0-r2)+(n-0.5))*smoothstep(0.0,0.07,vk.y)*pow(1.0-vk.y,1.6)*0.11*min(1.0,uSunCol.g*0.3); gl_FragColor=vec4(vec3(0.035,0.03,0.04)*uAmb*a,a); }`, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   }
 
   /** Throw one particle. Heavy ones end where they meet the ground, worked out here from their arc. */
@@ -134,8 +135,14 @@ void main(){ float r2=dot(u,u); if(r2>1.0) discard; float n=texture2D(uNoise,u*0
     for (let k = 0; k < 10 * size * few; k++) { const a = U() * 6.283, v = 0.9 * U(); this.fly(x, y + 0.1, z, now, vx * 0.6 + Math.cos(a) * v, 0.9 + 1.2 * U() * size, vz * 0.6 + Math.sin(a) * v, 0.8, 0.5 + 0.5 * U(), MIST, 0, 0); }
   }
 
+  /** How much sun reaches the dust: less when a dune stands in the way or the sun is low. */
+  private shade(car: THREE.Object3D, dt: number) {
+    const d = shared.uSunDir.value, p = car.position; let open = 1;
+    for (let i = 1; i <= 14; i++) { const s = i * i * 0.6; open = Math.min(open, THREE.MathUtils.clamp((p.y + 0.6 + d.y * s - groundAt(p.x + d.x * s, p.z + d.z * s)) / (0.3 + s * 0.03) + 0.5, 0, 1)); }
+    this.lit.value = THREE.MathUtils.damp(this.lit.value, open * (0.45 + 0.55 * Math.min(1, d.y / 0.4)), 5, dt);
+  }
   update(dt: number, wheels: WheelState[], forward: THREE.Vector3, throttle: number, speed: number, camera: THREE.PerspectiveCamera, car: THREE.Object3D, height: number) {
-    this.inv.value.copy(car.matrixWorld).invert(); this.px.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / Math.max(height, 1);
+    this.shade(car, dt); this.px.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / Math.max(height, 1);
     if (dt <= 0) return;
     const R = () => Math.random() - 0.5, U = Math.random, now = shared.uTime.value, sp = Math.abs(speed), dir = Math.sign(throttle || speed || 1), few = this.lean ? 0.5 : 1;
     const rx = -forward.z, rz = forward.x; // the car's right

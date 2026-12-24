@@ -129,26 +129,26 @@ export function buildCamp(stone: THREE.BufferGeometry[]) {
 
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = shared.uTime; sh.uniforms.uWind = shared.uWind; sh.uniforms.uNoise = shared.uNoise;
+    sh.uniforms.uTime = shared.uTime; sh.uniforms.uWind = shared.uWind; sh.uniforms.uNoise = shared.uNoise; sh.uniforms.uNight = shared.uNight;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 glow; attribute float sway; varying vec3 vGlow,vP; uniform float uTime; uniform vec3 uWind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow=glow; vP=position; transformed+=vec3(0.8,0.10,-0.6)*sway*(uWind.x*0.6+(0.25+uWind.x)*sin(uTime*1.9+dot(position.xz,vec2(0.35,0.25))));');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGlow,vP; uniform sampler2D uNoise;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGlow,vP; uniform sampler2D uNoise; uniform float uNight;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=0.80+0.42*texture2D(uNoise,(vP.xz+vec2(vP.y,-vP.y)*0.6)*0.21).g;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow*(1.0+1.2*uNight);');
   };
   const mesh = new THREE.Mesh(mergeGeometries(parts)!, mat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
 
   // Trodden, ash-stained sand around the pit.
   const disc = new THREE.PlaneGeometry(4, 4, 16, 16).rotateX(-Math.PI / 2), dp = disc.attributes.position; for (let i = 0; i < dp.count; i++) { const x = FIRE.x + dp.getX(i), z = FIRE.z + dp.getZ(i); dp.setXYZ(i, x, groundAt(x, z) + 0.02, z); }
-  const ashMesh = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: { uNoise: shared.uNoise }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  const ashMesh = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: { uNoise: shared.uNoise, uAmb: shared.uAmb }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     vertexShader: 'varying vec2 v,w; void main(){ v=uv*2.0-1.0; w=position.xz; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'varying vec2 v,w; uniform sampler2D uNoise; void main(){ float r=length(v)*2.0, n=texture2D(uNoise,w*0.09).g; float a=0.97*smoothstep(0.80,0.55,r)+0.62*smoothstep(1.75,0.55,r+(n-0.45)*1.8); gl_FragColor=vec4(vec3(0.055,0.045,0.04),min(a,0.97)); }' })); ashMesh.renderOrder = 1; group.add(ashMesh);
+    fragmentShader: 'varying vec2 v,w; uniform sampler2D uNoise; uniform vec3 uAmb; void main(){ float r=length(v)*2.0, n=texture2D(uNoise,w*0.09).g; float a=0.97*smoothstep(0.80,0.55,r)+0.62*smoothstep(1.75,0.55,r+(n-0.45)*1.8); gl_FragColor=vec4(vec3(0.055,0.045,0.04)*max(uAmb,0.35),min(a,0.97)); }' })); ashMesh.renderOrder = 1; group.add(ashMesh);
 
   // Flames, sparks and smoke share one draw; all movement is worked out on the GPU.
   const FL = 44, SP = 26, SM = 64, q = new THREE.PlaneGeometry(1, 1), fg = new THREE.InstancedBufferGeometry(); fg.index = q.index; fg.setAttribute('position', q.attributes.position); fg.instanceCount = FL + SP + SM;
   const flick = { value: 1 };
   const fire = new THREE.Mesh(fg, new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uSunCol: shared.uSunCol, uWind: shared.uWind, uFlick: flick, uAt: { value: V(FIRE.x, fy + 0.08, FIRE.z) } }, transparent: true, depthWrite: false,
+    uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, uSunCol: shared.uSunCol, uAmb: shared.uAmb, uNight: shared.uNight, uWind: shared.uWind, uFlick: flick, uAt: { value: V(FIRE.x, fy + 0.08, FIRE.z) } }, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `uniform vec3 uAt,uWind; uniform float uTime,uFlick; varying vec2 u; varying float vT,vS,vK;
 float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
@@ -164,7 +164,7 @@ void main(){
     p+=vec3(cos(an)*0.12*(1.0+vT*4.0),H,sin(an)*0.12*(1.0+vT*4.0)); p.xz+=vec2(0.8,-0.6)*vT*(1.0+vT)*(1.1+4.2*gust); p.xz+=0.35*vT*vec2(sin(uTime*0.8+H*0.9),cos(uTime*0.7+H*0.8)); s=vec2(0.45+2.1*vT); rot=b*6.283+uTime*0.25*(b-0.5); }
   mat2 m=mat2(cos(rot),sin(rot),-sin(rot),cos(rot)); vec4 v=viewMatrix*vec4(p,1.0); v.xy+=m*(position.xy*s); if(vK<1.5) v.z+=0.15; gl_Position=projectionMatrix*v;
 }`,
-    fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform vec3 uSunCol; uniform float uTime; varying vec2 u; varying float vT,vS,vK;
+    fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform vec3 uSunCol,uAmb; uniform float uTime,uNight; varying vec2 u; varying float vT,vS,vK;
 void main(){
   if(vK<0.5){ // a teardrop, eaten away by rising noise
     float y=u.y*0.5+0.5, w=mix(1.0,0.22,y), d=length(vec2(u.x/w,(y-0.38)*(y<0.38?2.6:1.62))); float n=texture2D(uNoise,vec2(u.x*0.035+vS*3.1,y*0.05-uTime*0.10+vS*7.7)).g;
@@ -172,12 +172,13 @@ void main(){
     vec3 c=mix(vec3(5.2,2.5,0.62),vec3(3.6,0.78,0.07),smoothstep(0.05,0.75,vT+d*0.45)); gl_FragColor=vec4(c*a*0.72,a*0.55); }
   else if(vK<1.5){ float a=smoothstep(1.0,0.2,length(u))*(1.0-vT); gl_FragColor=vec4(vec3(7.0,2.2,0.25)*a,a*0.5); }
   else { float r=length(u); if(r>1.0) discard; float n=texture2D(uNoise,u*0.06+vS*vec2(5.3,3.7)).g, a=0.30*smoothstep(1.0,0.1,r+(n-0.42)*2.0)*smoothstep(0.0,0.12,vT)*pow(1.0-vT,1.3);
-    vec3 c=vec3(0.60,0.57,0.55)*(uSunCol*0.15*(0.7+0.6*n)+vec3(0.20,0.21,0.24)); gl_FragColor=vec4(c*a,a); }
+    vec3 c=vec3(0.60,0.57,0.55)*(uSunCol*0.15*(0.7+0.6*n)+vec3(0.20,0.21,0.24)*uAmb+vec3(0.50,0.20,0.06)*uNight*pow(1.0-vT,4.0)); gl_FragColor=vec4(c*a,a); }
 }`,
   })); fire.frustumCulled = false; fire.renderOrder = 4; group.add(fire);
 
   const light = new THREE.PointLight(new THREE.Color(1.0, 0.46, 0.15), 0, 13, 1.6); light.position.set(FIRE.x, fy + 0.95, FIRE.z); group.add(light);
-  const update = () => { const t = shared.uTime.value, f = 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 13.7 + 1.3) + 0.06 * Math.sin(t * 23.3 + 0.4); flick.value = 0.75 + 0.35 * f; light.intensity = 17 * f; };
+  const bulbs = new THREE.PointLight(new THREE.Color(1.0, 0.62, 0.28), 0, 17, 1.3); bulbs.position.set(CAMP.x + 0.4, fy + 3.3, CAMP.z - 2.5); group.add(bulbs); // what the string lights give together
+  const update = () => { const t = shared.uTime.value, f = 0.86 + 0.09 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 13.7 + 1.3) + 0.06 * Math.sin(t * 23.3 + 0.4); flick.value = 0.75 + 0.35 * f; light.intensity = 17 * f * (1 + 0.5 * shared.uNight.value); light.distance = 13 + 9 * shared.uNight.value; bulbs.intensity = 5 * shared.uNight.value; };
   update();
   return { group, solids, update };
 }
