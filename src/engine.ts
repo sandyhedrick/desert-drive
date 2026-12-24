@@ -8,8 +8,6 @@ const SMOOTH_SIX: EngineKind = { fire: [0, 1, 2, 3, 4, 5].map((i) => i / 6), kno
 export default SMOOTH_SIX;
 /** Uneven firing into each side of the exhaust gives the V8 its burble. */
 export const V8: EngineKind = { fire: [0, 1, 3, 2, 5, 4, 6, 7].map((i) => i / 8), knock: 0.02, ring: 0.50, dull: 420, open: 900, breath: 0.34, rough: 0.16, pipe: 2.3, gain: 1.05 };
-/** Busier and brighter than the Patrol's six, with short pipes. */
-export const FLAT_SIX: EngineKind = { ...SMOOTH_SIX, ring: 0.36, dull: 560, open: 1050, rough: 0.12, pipe: 1.7 };
 export const ELECTRIC: EngineKind = { ...SMOOTH_SIX, electric: true, gain: 0.5 };
 
 const WORKLET = /* js */ `

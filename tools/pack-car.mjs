@@ -9,9 +9,6 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 /** For each car: metres per file unit, how far thinning may bend a part (share of its size), whether its nose points along -x in the file, and [pattern on "material @ nodes", game material, share of triangles to keep]. The first match wins; null leaves the part out. A fourth entry is the material for triangles that are dark in the part's picture (needs ffmpeg). */
 const CARS = {
   cybertruck: { scale: 0.0176, noseX: true, rough: 0.02, oneWheel: 'RR', parts: [[/^Tire/, 'wheel', 0.30], [/^material/, 'inside', 0.12], [/^Bodyl/, 'paint', 1, 'trim'], [/^Glass.*(Rear|Front)_light/, null], [/^Glass/, 'glass', 1], [/^Light_W/, 'lamp', 1], [/^Light_R/, 'back', 1], [/^Light_O/, 'amber', 1], [/^Light_B/, 'gloss', 1]] },
-  porsche: { scale: 1.5, smooth: true, parts: [
-    [/^plate|\/Shadow_/, null], [/^(Caliper|red1.*(FL|FR|RL|RR)_)/, 'caliper', 1], [/^Dark1.*wheel/, 'tyre', 1], [/^Gray.*wheel/, 'rim', 1], [/@.*wheel/, 'lip', 1], [/^Paint/, 'paint', 1], [/^(tailights|brakelight)/, 'back', 1], [/^headlights/, 'lamp', 1], [/headlights/, 'gloss', 1],
-    [/^(Chrome|logo|red1)/, 'mirror', 1], [/^Dark2/, 'gloss', 1], [/^(Dark1|Gray)/, 'trim', 1]] },
   g63: { scale: 1, rough: 0.04, parts: [
     [/engine|engbay|coilover|steeringlink|doorpanel|needle|gauges|Music|signalstalk|speaker|underbody_0.*4link/i, null], [/^(symbols|int_badges|setlogo|lamp_alpha|AMG_side_logo|amg_texture|Music|AMG_hood_logo)/, null],
     [/^Scene_-_Root/, 'tyre', 0.24], [/^AMG_wheels_color/, 'rim', 0.4], [/^AMG_wheels_second/, 'lip', 1], [/^vehicle_generic/, 'caliper', 0.22], [/^gt_34/, 'disc', 0.2], [/_wheel_/, null],
@@ -77,20 +74,6 @@ if (spec.oneWheel) {
     const dz = mid(out[c]) - z, m = c[1] === spec.oneWheel[1] ? 1 : -1; out[c] = {};
     for (const [mat, g] of Object.entries(from)) { const I = g.I.slice(); if (m < 0) for (let t = 0; t < I.length; t += 3) [I[t + 1], I[t + 2]] = [I[t + 2], I[t + 1]]; out[c][mat] = { P: g.P.map((v, k) => (k % 3 === 0 ? v * m : k % 3 === 2 ? v + dz : v)), N: g.N.map((v, k) => (k % 3 === 0 ? v * m : v)), I }; }
   }
-}
-// Even out the shading of a coarse body: each corner takes the average of the faces around it that lie within 40 degrees.
-if (spec.smooth) for (const g of Object.values(out.body)) {
-  const at = new Map(), F = [], key = (k) => [0, 1, 2].map((c) => Math.round(g.P[k * 3 + c] * 2e3)).join();
-  for (let t = 0; t < g.I.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((n) => g.P.slice(g.I[t + n] * 3, g.I[t + n] * 3 + 3)), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; F.push([n.map((v) => v / l), l]);
-    for (let c = 0; c < 3; c++) { const q = key(g.I[t + c]); (at.get(q) ?? at.set(q, []).get(q)).push(t / 3); }
-  }
-  const P = [], N = [], I = [], seen = new Map();
-  for (let t = 0; t < g.I.length; t += 3) for (let c = 0; c < 3; c++) {
-    const k = g.I[t + c], me = F[t / 3][0], n = [0, 0, 0]; for (const f of at.get(key(k))) { const [m, area] = F[f]; if (m[0] * me[0] + m[1] * me[1] + m[2] * me[2] > 0.766) for (let r = 0; r < 3; r++) n[r] += m[r] * area; }
-    const l = Math.hypot(...n) || 1, id = key(k) + n.map((v) => Math.round(v / l * 60)).join(); if (!seen.has(id)) { seen.set(id, P.length / 3); P.push(...g.P.slice(k * 3, k * 3 + 3)); N.push(...n.map((v) => v / l)); } I.push(seen.get(id));
-  }
-  Object.assign(g, { P, N, I });
 }
 
 // Write it out: whole-number positions and normals, compressed.
