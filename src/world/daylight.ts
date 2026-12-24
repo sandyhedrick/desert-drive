@@ -23,7 +23,7 @@ const looks: Look[] = [
   { ...NIGHT, h: 24, light: [0.80, 0.98, 1.30] } as unknown as Look,
 ];
 /** Stops for the time key: afternoon, sunset, night, sunrise. */
-const STOPS = [7.8, 16, 18.45, 21.5];
+const STOPS = [7.8, 16, 18.3, 21.5];
 /** Sunrise 7:00, sunset 19:00. The sun goes down over the sea; the moon hangs on the other side of the bay. */
 const RISE = 7, SET = 19, START = new THREE.Vector3(-0.82, 0.45, 0.34).normalize(), DOWN = new THREE.Vector3(-0.5, 0, 0.866).normalize();
 
@@ -34,6 +34,8 @@ export class Daylight {
   constructor() { this.set(); }
   /** Hurry on to the next part of the day. */
   skip() { const from = this.to >= 0 ? this.to : this.hour; this.to = STOPS.find((s) => s > from + 0.3) ?? STOPS[0]; }
+  /** Jump to an hour, or hurry the sky along to it. */
+  go(hour: number, now = false) { if (now) { this.hour = hour; this.to = -1; this.set(); } else this.to = Math.abs(hour - this.hour) < 0.05 ? -1 : hour; }
   update(dt: number, running: boolean) {
     if (this.to >= 0) { const left = (this.to - this.hour + 24) % 24, move = Math.min(left, dt * Math.min(4.5, 0.5 + left * 1.9)); this.hour = (this.hour + move) % 24; if (left - move < 0.01) { this.hour = this.to; this.to = -1; } }
     else if (running) this.hour = (this.hour + dt / (this.hour > RISE - 0.8 && this.hour < SET + 0.8 ? 36 : 18)) % 24;

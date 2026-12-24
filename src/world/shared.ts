@@ -21,6 +21,8 @@ export const shared = {
   uMeteor: { value: new THREE.Vector4() }, uMeteorTail: v3(),
   /** Sky colours: near the horizon, overhead, around the sun, and the glare right beside it. */
   uSkyH: rgb(), uSkyZ: rgb(), uSkyW: rgb(), uSkyG: rgb(),
+  /** A soft light on the car alone, for the lobby. Black while driving. */
+  uShow: rgb(),
   uTracks: { value: null as THREE.Texture | null },
   /** xy: centre of the track window, z: its size in metres, w: texel size */
   uTrackWin: { value: new THREE.Vector4(0, 0, 128, 128 / 2048) },

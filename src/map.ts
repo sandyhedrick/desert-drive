@@ -25,20 +25,20 @@ export class MiniMap {
     c.putImageData(im, 0, 0);
   }
   /** Turn the map down at night so it does not glare. */
-  dim(dark: number) { this.cv.style.filter = `brightness(${(1 - 0.45 * dark).toFixed(2)}) drop-shadow(0 1px 4px #0006)`; }
+  dim(dark: number) { this.cv.style.filter = `brightness(${(1 - 0.45 * dark).toFixed(2)})`; }
   update(dt: number, x: number, z: number, heading: number, yaw: number) {
     if ((this.wait -= dt) > 0) return; this.wait = 0.045; const css = this.cv.clientWidth; if (!css) return;
     const dpr = Math.min(devicePixelRatio, 2), px = Math.round(css * dpr); if (this.cv.width !== px) this.cv.width = this.cv.height = px;
     const c = this.cv.getContext('2d')!, C = px / 2, k = C / RANGE, cos = Math.cos(yaw), sin = Math.sin(yaw);
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, px, px); c.save(); c.beginPath(); c.arc(C, C, C - dpr, 0, TAU); c.clip(); c.fillStyle = '#d0a672'; c.fillRect(0, 0, px, px);
     c.setTransform(-cos * k, -sin * k, sin * k, -cos * k, C, C); c.drawImage(this.ground, WX - x - STEP / 2, WZ - z - STEP / 2, N * STEP, N * STEP); c.restore();
-    c.lineWidth = 2 * dpr; c.strokeStyle = '#ffffffd0'; c.beginPath(); c.arc(C, C, C - dpr, 0, TAU); c.stroke();
+    c.lineWidth = 1.5 * dpr; c.strokeStyle = '#fbf3e6cc'; c.beginPath(); c.arc(C, C, C - dpr, 0, TAU); c.stroke();
     // The camp: a small tent, held at the rim when it is further away than the map shows.
     const dx = CAMP.x - x, dz = CAMP.z - z, far = Math.hypot(dx, dz), edge = Math.min(1, (RANGE * 0.84) / Math.max(far, 1)), mx = C + (-dx * cos + dz * sin) * k * edge, my = C - (dx * sin + dz * cos) * k * edge, u = 6.5 * dpr;
-    c.fillStyle = '#e8501e'; c.beginPath(); c.arc(mx, my, u * 1.55, 0, TAU); c.fill(); c.lineWidth = 1.5 * dpr; c.strokeStyle = '#fff'; c.stroke();
+    c.fillStyle = '#c42f1b'; c.beginPath(); c.arc(mx, my, u * 1.55, 0, TAU); c.fill(); c.lineWidth = 1.5 * dpr; c.strokeStyle = '#fff'; c.stroke();
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(mx, my - u * 0.85); c.lineTo(mx + u * 0.95, my + u * 0.65); c.lineTo(mx + u * 0.28, my + u * 0.65); c.lineTo(mx, my + u * 0.05); c.lineTo(mx - u * 0.28, my + u * 0.65); c.lineTo(mx - u * 0.95, my + u * 0.65); c.closePath(); c.fill();
     // The car: an arrow pointing the way it faces.
-    c.translate(C, C); c.rotate(yaw - heading); const a = 8 * dpr; c.beginPath(); c.moveTo(0, -a * 1.25); c.lineTo(a * 0.85, a); c.lineTo(0, a * 0.5); c.lineTo(-a * 0.85, a); c.closePath(); c.fillStyle = '#b3170d'; c.fill(); c.lineWidth = 1.6 * dpr; c.strokeStyle = '#fff'; c.lineJoin = 'round'; c.stroke();
+    c.translate(C, C); c.rotate(yaw - heading); const a = 8 * dpr; c.beginPath(); c.moveTo(0, -a * 1.25); c.lineTo(a * 0.85, a); c.lineTo(0, a * 0.5); c.lineTo(-a * 0.85, a); c.closePath(); c.fillStyle = '#fffaf0'; c.fill(); c.lineWidth = 1.6 * dpr; c.strokeStyle = '#1a120d'; c.lineJoin = 'round'; c.stroke();
     const m = far < 12 ? 0 : Math.round(far / 5) * 5; if (m !== this.said) { this.said = m; this.label.textContent = m ? `Camp ${m} m` : 'At the camp'; }
   }
 }

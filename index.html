@@ -4,52 +4,28 @@
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Desert Drive</title>
 <meta name="description" content="Drive a 4x4 over sand dunes and along a beach with rolling waves, right in your browser." />
-<meta name="theme-color" content="#8a6a48" />
+<meta name="theme-color" content="#1a120d" />
 <meta property="og:type" content="website" /><meta property="og:site_name" content="Desert Drive" />
 <meta property="og:title" content="Desert Drive" />
 <meta property="og:description" content="Drive a 4x4 over sand dunes and along a beach with rolling waves, right in your browser." />
 <meta property="og:url" content="https://sandyhedrick.github.io/desert-drive/" />
 <meta property="og:image" content="https://sandyhedrick.github.io/desert-drive/preview.jpg" />
 <meta property="og:image:type" content="image/jpeg" /><meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="A red 4x4 leaving tyre tracks along a sandy beach beside breaking waves" />
+<meta property="og:image:alt" content="A red 4x4 parked on a beach at sunset, under the title Desert Drive" />
 <meta name="twitter:card" content="summary_large_image" />
-<link rel="icon" href="data:," />
-<style>
-html,body{margin:0;height:100%;background:#cbb79a;overflow:hidden;overscroll-behavior:none;font:13px/1.4 system-ui,sans-serif;color:#fff}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
-#hud{position:fixed;left:20px;bottom:18px;text-shadow:0 1px 3px #0008;pointer-events:none}
-#hud b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
-#stats{position:fixed;right:70px;top:24px;text-shadow:0 1px 3px #0008;font-variant-numeric:tabular-nums;pointer-events:none;display:none}
-.touch .keys,body:not(.touch) .thumbs{display:none!important}
-.intro #hud,.intro #touch,.intro #map{display:none!important}
-#map{position:fixed;right:20px;bottom:18px;width:150px;text-align:center;font-weight:600;text-shadow:0 1px 3px #000a;pointer-events:none}
-#map canvas{position:static;width:150px;height:150px;margin-bottom:4px;transition:filter 1.5s;filter:drop-shadow(0 1px 4px #0006)}
-.touch #map{width:100px;font-size:12px;right:calc(12px + env(safe-area-inset-right));top:calc(66px + env(safe-area-inset-top));bottom:auto}
-.touch #map canvas{width:100px;height:100px;margin-bottom:0}
-#load{position:fixed;inset:0;z-index:5;display:flex;align-items:flex-end;box-sizing:border-box;padding:clamp(20px,6vmin,72px);padding-bottom:calc(clamp(20px,6vmin,64px) + env(safe-area-inset-bottom));padding-left:calc(clamp(20px,6vmin,72px) + env(safe-area-inset-left));background:#8a6a48;transition:opacity .7s;overflow:auto;text-shadow:0 1px 4px #0007}
-#load::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(to top right,#2a1a0be0,#2a1a0b80 45%,#2a1a0b00 75%)}
-#load.ready{background:none}
-#load.gone{opacity:0;pointer-events:none}
-#load h1{margin:0;font-size:clamp(40px,11vmin,104px);line-height:.95;font-weight:800;letter-spacing:-.035em}
-#load p{margin:14px 0 0;font-size:clamp(14px,2.3vmin,19px);max-width:34em}
-#load dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:18px 0 0;font-size:14px}
-#load dt{font-weight:700}#load dd{margin:0}
-#go{margin-top:22px;min-width:168px;height:54px;padding:0 34px;border:0;border-radius:27px;background:#fff;color:#7a1008;font:700 18px system-ui,sans-serif;cursor:pointer}
-#go:disabled{background:#ffffff40;color:#fff;cursor:default}
-#go:not(:disabled):hover{background:#ffe9cf}#go:focus-visible{outline:3px solid #ffb35c;outline-offset:3px}
-#load small{display:block;margin-top:16px;font-size:12px;opacity:.85}#load a{color:inherit}
-@media (max-height:480px){#load h1{font-size:40px}#load p{margin-top:6px;max-width:24em}#load dl{margin-top:10px;gap:2px 14px;font-size:13px}#go{margin-top:12px;height:46px}#load small{margin-top:8px;font-size:11px}}
-</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c98257'/%3E%3Ccircle cx='16' cy='18' r='8' fill='%23fff0cd'/%3E%3Cpath d='M0 19h32v6a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z' fill='%231a120d'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/src/style.css">
 </head>
 <body class="intro"><script>if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch')</script>
-<div id="hud"></div><div id="stats"></div>
-<main id="load"><div>
-<h1>Desert Drive</h1>
-<p>Dunes, a long beach, and a camp with a fire burning somewhere along the shore.</p>
-<dl class="keys"><dt>W A S D or arrows</dt><dd>Drive</dd><dt>Space</dt><dd>Handbrake</dd><dt>Drag and scroll</dt><dd>Look around and zoom</dd><dt>T</dt><dd>Call a sandstorm</dd><dt>N</dt><dd>Next time of day</dd><dt>L</dt><dd>Lights</dd><dt>C</dt><dd>Change camera</dd><dt>O</dt><dd>Settings</dd><dt>R</dt><dd>Reset the car</dd><dt>M</dt><dd>Mute</dd></dl>
-<dl class="thumbs"><dt>Left thumb</dt><dd>Slide to steer</dd><dt>Right thumb</dt><dd>Gas and brake</dd><dt>Drag, pinch</dt><dd>Look around, zoom</dd></dl>
-<button id="go" disabled>Loading…</button>
-<small>Car model: <a target="_blank" rel="noopener" href="https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be">Nissan Patrol Y60</a> by シRuletăシ, <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modified</small>
+<div id="hud"><div class="speed"><b>0</b><i>km/h</i></div><div id="clock"></div></div><div id="stats"></div>
+<main id="load">
+<div id="dusk"><div id="sun"></div><i></i></div><div id="shade"></div>
+<h1><span class="sr">Desert Drive</span><svg class="mark wide" viewBox="-5.5 -5.5 1373 81" aria-hidden="true"><path transform="translate(0 0)" d="M0 0H60C92 0 100 16 100 35S92 70 60 70H0Z"/><path transform="translate(134 0)" d="M92 0H0V70H92M0 35H78"/><path transform="translate(260 0)" d="M94 0H20C5 0 0 7 0 17.5S5 35 20 35H76C91 35 96 42 96 52.5S91 70 76 70H2"/><path transform="translate(390 0)" d="M92 0H0V70H92M0 35H78"/><path transform="translate(516 0)" d="M0 75.5V0H72C90 0 98 7 98 20S90 40 72 40H0M58 40L95 76"/><path transform="translate(648 0)" d="M0 0H96M48 0V75.5"/><path transform="translate(828 0)" d="M0 0H60C92 0 100 16 100 35S92 70 60 70H0Z"/><path transform="translate(962 0)" d="M0 75.5V0H72C90 0 98 7 98 20S90 40 72 40H0M58 40L95 76"/><path transform="translate(1094 0)" d="M0 -5.5V75.5"/><path transform="translate(1128 0)" d="M-2 -7L54 69L110 -7"/><path transform="translate(1270 0)" d="M92 0H0V70H92M0 35H78"/></svg><svg class="mark tall" viewBox="-6 -6 756 200" aria-hidden="true"><path transform="translate(0 0)" d="M0 0H60C92 0 100 16 100 35S92 70 60 70H0Z"/><path transform="translate(134 0)" d="M92 0H0V70H92M0 35H78"/><path transform="translate(260 0)" d="M94 0H20C5 0 0 7 0 17.5S5 35 20 35H76C91 35 96 42 96 52.5S91 70 76 70H2"/><path transform="translate(390 0)" d="M92 0H0V70H92M0 35H78"/><path transform="translate(516 0)" d="M0 75.5V0H72C90 0 98 7 98 20S90 40 72 40H0M58 40L95 76"/><path transform="translate(648 0)" d="M0 0H96M48 0V75.5"/><path transform="translate(0 118)" d="M0 0H60C92 0 100 16 100 35S92 70 60 70H0Z"/><path transform="translate(186.5 118)" d="M0 75.5V0H72C90 0 98 7 98 20S90 40 72 40H0M58 40L95 76"/><path transform="translate(371 118)" d="M0 -5.5V75.5"/><path transform="translate(457.5 118)" d="M-2 -7L54 69L110 -7"/><path transform="translate(652 118)" d="M92 0H0V70H92M0 35H78"/></svg></h1>
+<div id="stage" role="status">Loading</div>
+<div id="dock">
+<fieldset id="times"><legend class="sr">Time of day</legend><label><input type="radio" name="time" value="7.8"><span class="sky" style="background:linear-gradient(#8b8fb5,#f0b48c 66%);--x:24%;--y:58%;--disc:#fff0cd;--sand:#a9785c"></span><b>Dawn</b></label><label><input type="radio" name="time" value="16"><span class="sky" style="background:linear-gradient(#7f9cc4,#e6d3bb 66%);--x:66%;--y:28%;--disc:#fffaf0;--sand:#d3ae7c"></span><b>Afternoon</b></label><label><input type="radio" name="time" value="18.3"><span class="sky" style="background:linear-gradient(#5d5478,#ee8a4e 66%);--x:58%;--y:64%;--disc:#ffe6b0;--sand:#8a4f3e"></span><b>Sunset</b></label><label><input type="radio" name="time" value="21.5"><span class="sky" style="background:linear-gradient(#0f1730,#33456b 66%);--x:34%;--y:32%;--disc:#f0ecdd;--sand:#2c3443"></span><b>Night</b></label></fieldset>
+<button id="go" type="button">Drive</button>
+<div id="links"><button type="button" data-open="keys">Controls</button><button type="button" data-open="set">Settings</button></div>
 </div></main>
 <script type="module" src="/src/main.ts"></script></body>
 </html>

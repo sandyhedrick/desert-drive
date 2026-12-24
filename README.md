@@ -28,6 +28,7 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/crabs.ts`, `dolphins.ts` | The animals: how they look, move and react to the car |
 | `src/world/shape.ts` | Builds animal bodies and draws a whole group as one mesh |
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
+| `src/style.css`, `src/ui.ts` | The look of every screen; the loading sun, lobby, toolbar and controls list |
 | `src/world/nightlife.ts` | Fireflies and shooting stars |
 | `src/camera.ts` | The chase and bonnet cameras |
 | `src/settings.ts` | The settings panel and what it remembers. What each quality level means is `LOOKS` in `src/main.ts` |

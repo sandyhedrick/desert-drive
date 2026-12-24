@@ -1,37 +1,14 @@
 /**
- * Touch controls: the left thumb steers, the right thumb has the pedals, and small buttons sit along the top.
+ * Touch controls: the left thumb steers, and the right thumb has the pedals.
  * They stay hidden until the device is a phone or tablet, or someone touches the screen.
  */
-export interface TouchActions { reset(): void; storm(): void; time(): void; view(): void }
-
-const CSS = `
-#touch{display:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-.touch #touch{display:block}
-#touch>*{position:fixed;touch-action:none}
-#steer{left:0;bottom:0;width:46%;height:62%}
-#ring{position:absolute;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid #ffffff80;background:#0000001f;opacity:.55;transition:opacity .2s;box-sizing:border-box}
-#ring i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#ffffffb0}
-#steer.on #ring{opacity:1}
-#touch button{font:600 13px/1.15 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #0009;border:2px solid #ffffff80;background:#00000038;border-radius:50%;padding:0}
-#touch button.on{background:#ffffff70}
-#gas{width:96px;height:96px;right:calc(20px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom))}
-#stop{width:76px;height:76px;right:calc(130px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
-#hand{width:64px;height:64px;right:calc(104px + env(safe-area-inset-right));bottom:calc(114px + env(safe-area-inset-bottom))}
-#bar{right:calc(64px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px}
-#touch #bar button{border-radius:22px;height:44px;min-width:50px;padding:0 9px;border-width:1px}
-.touch #hud{left:calc(16px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));bottom:auto;font-size:11px;max-width:min(46vw,300px)}
-.touch #stats{top:200px;right:14px}
-@media (max-width:560px){.touch #hud{top:calc(64px + env(safe-area-inset-top))}}
-`;
-
 export class Touch {
   throttle = 0; steer = 0; brake = false; active = false;
   private held = { gas: false, stop: false };
 
-  constructor(act: TouchActions) {
-    const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
+  constructor() {
     const root = document.createElement('div'); root.id = 'touch';
-    root.innerHTML = `<div id="steer"><div id="ring"><i></i></div></div><button id="gas">Gas</button><button id="stop">Brake<br>Reverse</button><button id="hand">Hand<br>brake</button><div id="bar"><button id="bview">Camera</button><button id="btime">Time</button><button id="bstorm">Storm</button><button id="breset">Reset</button></div>`;
+    root.innerHTML = `<div id="steer"><div id="ring"><i></i></div></div><button id="gas">Gas</button><button id="stop">Brake</button><button id="hand">Hand<br>brake</button>`;
     document.body.append(root); const el = (id: string) => root.querySelector<HTMLElement>('#' + id)!;
     root.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -55,8 +32,6 @@ export class Touch {
     const let_go = (e: PointerEvent) => { if (e.pointerId !== finger) return; finger = -1; this.steer = 0; zone.classList.remove('on'); home(); };
     zone.addEventListener('pointerup', let_go); zone.addEventListener('pointercancel', let_go); zone.addEventListener('lostpointercapture', let_go);
 
-    const press = (id: string, f: () => void) => el(id).addEventListener('click', () => { f(); el(id).blur(); });
-    press('breset', act.reset); press('bstorm', act.storm); press('btime', act.time); press('bview', act.view);
     if (matchMedia('(pointer: coarse)').matches) this.show(true);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.show(true); }, true);
     addEventListener('keydown', () => this.show(false));
