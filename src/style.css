@@ -64,6 +64,9 @@ a{color:inherit;text-underline-offset:3px;text-decoration-color:#fbf3e666}a:hove
 #note{position:fixed;z-index:6;left:50%;bottom:calc(34px + var(--b));transform:translate(-50%,8px);width:max-content;max-width:min(620px,calc(100vw - 40px));padding:12px 20px;border-radius:var(--r);background:var(--panel);opacity:0;transition:opacity .4s,transform .4s var(--ease);pointer-events:none;text-align:center}#note.on{opacity:1;transform:translate(-50%,0)}
 .intro #hud,.intro #touch,.intro #map,.intro #tools{display:none!important}
 
+/* Resting by the fire: the display steps back. */
+#hud,#map,#tools,#touch{transition:opacity .8s}.calm :is(#hud,#map,#note){opacity:0}.calm :is(#tools,#touch):not(:hover,:focus-within){opacity:.4}
+
 /* ---- Panels ---- */
 .panel{position:fixed;z-index:7;inset:auto;right:calc(18px + var(--ri));top:calc(82px + var(--t));width:min(372px,calc(100vw - 36px));max-height:calc(100dvh - 104px - var(--b));overflow:auto;margin:0;padding:22px 24px 24px;border:0;border-radius:20px;background:var(--panel);color:var(--bone);scrollbar-width:thin;scrollbar-color:#fbf3e640 transparent}
 .panel[open]{animation:rise .32s var(--ease)}@keyframes rise{from{opacity:0;transform:translateY(-8px)}}

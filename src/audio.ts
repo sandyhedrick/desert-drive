@@ -88,8 +88,8 @@ export class GameAudio {
   }
 
   /** `yaw` is the camera's, so that things on the right of the picture are heard on the right. */
-  update(dt: number, car: Vehicle, throttle: number, brake: boolean, gust: number, storm: number, birds: Birds, yaw: number, dark: number) {
-    if (!this.ctx || dt <= 0) return; this.ear.x = car.pos.x; this.ear.z = car.pos.z; this.ear.yaw = yaw; this.breath -= dt; this.music.update(dark);
+  update(dt: number, car: Vehicle, throttle: number, brake: boolean, gust: number, storm: number, birds: Birds, yaw: number, dark: number, rest = 0) {
+    if (!this.ctx || dt <= 0) return; this.ear.x = car.pos.x; this.ear.z = car.pos.z; this.ear.yaw = yaw; this.breath -= dt; this.music.update(dark, rest);
     const v = this.v, rx = -Math.cos(yaw), rz = Math.sin(yaw), side = (x: number, z: number) => { const dx = x - car.pos.x, dz = z - car.pos.z; return clamp((dx * rx + dz * rz) / (12 + Math.hypot(dx, dz)), -0.85, 0.85); };
     const abs = Math.abs(car.speed); let down = 0, wet = 0, water = 0, slide = 0, spin = 0;
     car.wheels.forEach((w, i) => { if (w.contact) { down++; wet += w.wet / 4; water = Math.max(water, w.water); slide = Math.max(slide, w.side); } if (i > 1) spin = Math.max(spin, w.spin); });
@@ -101,7 +101,7 @@ export class GameAudio {
     this.rpm = damp(this.rpm, want, want > this.rpm ? 5 : 3.2, dt); this.load = damp(this.load, pull, 9, dt);
     if (this.motor) {
       const q = this.motor.parameters; this.set(q.get('rpm')!, this.rpm, 0.03); this.set(q.get('load')!, clamp(this.load * (0.55 + 0.45 * ss(this.rpm, 800, 2600)), 0, 1), 0.04);
-      this.set(this.motorGain.gain, 0.098 + 0.026 * this.load + 0.015 * ss(this.rpm, 900, 3200));
+      this.set(this.motorGain.gain, (0.098 + 0.026 * this.load + 0.015 * ss(this.rpm, 900, 3200)) * (1 - 0.8 * rest));
     }
 
     // Tyres: a soft rush on dry sand, duller on damp, and spray in the shallows.
@@ -126,10 +126,10 @@ export class GameAudio {
     });
 
     // Campfire.
-    const fd = Math.hypot(FIRE.x - car.pos.x, FIRE.z - car.pos.z), fg = 1 / (1 + Math.pow(fd / 9, 2.2)), fp = side(FIRE.x, FIRE.z); this.set(v.flame.gain, fg * 0.24); this.set(v.snap.gain, fg < 0.004 ? 0 : fg * 0.85); this.set(v.flame.pan!, fp); this.set(v.snap.pan!, fp);
+    const fd = Math.hypot(FIRE.x - car.pos.x, FIRE.z - car.pos.z) * (1 - 0.45 * rest), fg = 1 / (1 + Math.pow(fd / 9, 2.2)), fp = side(FIRE.x, FIRE.z); this.set(v.flame.gain, fg * 0.24); this.set(v.snap.gain, fg < 0.004 ? 0 : fg * 0.85); this.set(v.flame.pan!, fp); this.set(v.snap.pan!, fp);
 
     // Crickets sing in the grass around the camp after dark, and fall silent when the car comes tearing past.
-    const bugs = 0.034 * dark * (1 - ss(gust, 0.8, 1)) * (0.18 + 0.82 / (1 + Math.pow(fd / 24, 2.4))) * near2(inland) * (1 - 0.6 * ss(abs, 4, 14)); this.set(v.bugL.gain, bugs, 0.5); this.set(v.bugR.gain, bugs * 0.7, 0.5);
+    const bugs = 0.034 * (1 + 0.5 * rest) * dark * (1 - ss(gust, 0.8, 1)) * (0.18 + 0.82 / (1 + Math.pow(fd / 24, 2.4))) * near2(inland) * (1 - 0.6 * ss(abs, 4, 14)); this.set(v.bugL.gain, bugs, 0.5); this.set(v.bugR.gain, bugs * 0.7, 0.5);
     this.kiteCall -= dt; if (this.kiteCall < 0) { this.kiteCall = 14 + Math.random() * 22; const k = birds.list.find((b) => b.kite && Math.random() < 0.5); if (k && dark < 0.3) this.hit(this.buf.whistle, 0.085 / (1 + k.p.distanceTo(car.pos) / 22), 0.92 + Math.random() * 0.14, side(k.p.x, k.p.z)); }
 
     // Gulls: a cry now and then, and an outburst when the flock is put up.

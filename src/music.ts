@@ -20,13 +20,14 @@ function space(rate: number) {
 }
 
 export class Music {
-  private string = pluck(); private ctx: BaseAudioContext | null = null; private bus!: GainNode; private dry!: GainNode; private wet!: GainNode; private next = 0; private bar = 0; private note = 4; on = true;
+  private string = pluck(); private ctx: BaseAudioContext | null = null; private bus!: GainNode; private dry!: GainNode; private wet!: GainNode; private next = 0; private bar = 0; private note = 4; private near = 0; on = true;
   start(ctx: BaseAudioContext, out: AudioNode) {
     this.ctx = ctx; this.bus = ctx.createGain(); this.bus.gain.value = 0; this.bus.connect(out); this.dry = ctx.createGain(); this.dry.connect(this.bus); this.wet = ctx.createGain(); this.wet.gain.value = 0.5;
     const c = ctx.createConvolver(); c.buffer = space(ctx.sampleRate); this.wet.connect(c).connect(this.bus); this.next = ctx.currentTime + 2.5; this.set(this.on);
   }
-  set(on: boolean) { this.on = on; if (!this.ctx) return; this.bus.gain.setTargetAtTime(on ? 0.62 : 0, this.ctx.currentTime, on ? 1.5 : 0.25); if (on) this.next = Math.max(this.next, this.ctx.currentTime + 0.3); }
-  update(dark: number) { const c = this.ctx; if (!c || !this.on) return; if (this.next < c.currentTime) this.next = c.currentTime + 0.1; while (this.next < c.currentTime + 1) { this.play(this.next, dark); this.next += BAR; } }
+  set(on: boolean) { this.on = on; if (!this.ctx) return; this.bus.gain.setTargetAtTime(on ? 0.62 + 0.3 * this.near : 0, this.ctx.currentTime, on ? 1.5 : 0.25); if (on) this.next = Math.max(this.next, this.ctx.currentTime + 0.3); }
+  /** `rest`: 1 while the player rests by the fire, when the music comes a little closer. */
+  update(dark: number, rest = 0) { const c = this.ctx; if (!c || !this.on) return; const near = Math.round(rest * 10) / 10; if (near !== this.near) { this.near = near; this.bus.gain.setTargetAtTime(0.62 + 0.3 * near, c.currentTime, 0.8); } if (this.next < c.currentTime) this.next = c.currentTime + 0.1; while (this.next < c.currentTime + 1) { this.play(this.next, dark); this.next += BAR; } }
   private play(t: number, dark: number) {
     const c = this.ctx!, chord = CHORDS[this.bar % CHORDS.length], few = dark > 0.5;
     chord.forEach((m, i) => { // each chord swells in as the last one fades

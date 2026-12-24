@@ -30,6 +30,7 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 | `src/world/camp.ts` | The campfire camp: tent, fire, string lights, and what the car can hit |
 | `src/style.css`, `src/ui.ts` | The look of every screen; the loading sun, lobby, toolbar and controls list |
 | `src/world/nightlife.ts` | Fireflies and shooting stars |
+| `src/rest.ts` | The quiet view when you stop by the camp fire |
 | `src/camera.ts` | The chase and bonnet cameras |
 | `src/settings.ts` | The settings panel and what it remembers. What each quality level means is `LOOKS` in `src/main.ts` |
 | `src/music.ts` | The quiet music, composed as it plays |
