@@ -16,12 +16,12 @@ import { Tumbleweeds } from './world/tumbleweeds';
 import { Devils } from './fx/devils';
 import { GameAudio } from './audio';
 import { Rig, VIEWS } from './camera';
-import { Settings, type Options } from './settings';
+import { savedCar, Settings, type Options } from './settings';
 import { Lobby, progress, Toolbar } from './ui';
 import { carById } from './car/cars';
 import { loadCar } from './car/model';
 import { Rest } from './rest';
-import { FIRE } from './world/camp';
+import { FIRE, PARK } from './world/camp';
 import { NightLife } from './world/nightlife';
 import { MiniMap } from './map';
 import { Touch } from './touch';
@@ -49,8 +49,7 @@ scene.add(buildTerrain(), buildOcean()); lap('meshes');
 await progress(0.55, 'Planting the grass');
 const scatter = buildScatter(); const camp = buildCamp(scatter.pebbles); scene.add(scatter.group, camp.group, spray.mesh);
 await progress(0.68, 'Bringing the car');
-const firstCar = () => { try { return (JSON.parse(localStorage.getItem('desert-drive-settings') ?? '{}') as { car?: string }).car ?? ''; } catch { return ''; } };
-const car = await Vehicle.create(loadCar(carById(firstCar())).catch(() => loadCar(carById(''))), scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
+const car = await Vehicle.create(loadCar(carById(savedCar())).catch(() => loadCar(carById('patrol'))), scatter, camp.solids, 2, 53, 1.3); scene.add(car.group); const lights = new CarLights(car.group, car.spec);
 const wind = new Wind(scene), birds = new Birds(car.pos), weeds = new Tumbleweeds(), devils = new Devils(); scene.add(birds.mesh, weeds.mesh, devils.mesh); lap('props and physics');
 await progress(0.8, 'Tuning the engine');
 const audio = new GameAudio(); lap('sound');
@@ -105,7 +104,7 @@ view.focus.copy(car.pos);
 const map = new MiniMap();
 // In the lobby the camera stays low beside the car, facing the light; then it rises to the driving view.
 const rest = new Rest(camp.solids, scatter.palms, !matchMedia('(prefers-reduced-motion: reduce)').matches); let told = false;
-let started = false, intro = 1, still = matchMedia('(prefers-reduced-motion: reduce)').matches, swing = 0, facing = 0; const cam = { yaw: 0, pitch: 0, dist: 0 };
+let started = false, intro = 1, still = matchMedia('(prefers-reduced-motion: reduce)').matches, swing = 0, facing = 0, arrive = still ? 0 : 1, shown = false; /* arrive: 1 when the loading picture opens, 0 once the lobby camera has glided in */ const cam = { yaw: 0, pitch: 0, dist: 0 };
 /** Which way the lobby camera faces: towards the sun or the moon. */
 const scenic = () => (lobby.hour < 12 ? 0.42 : lobby.hour < 17 ? 0.12 : lobby.hour < 20 ? -0.37 : 0.2);
 const SOFT_DAY = new THREE.Color(0.95, 0.72, 0.52), SOFT_NIGHT = new THREE.Color(0.36, 0.4, 0.5);
@@ -116,9 +115,10 @@ function step(dt: number) {
   shared.uTime.value += dt;
   input.throttle = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') || thumbs.throttle; input.steer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight') || thumbs.steer; input.brake = !!on('Space') || thumbs.brake;
   if (!started) { input.throttle = input.steer = 0; input.brake = false; }
-  rest.update(dt, car, !started || input.throttle !== 0 || input.steer !== 0 || input.brake || wind.inStorm > 0.3, camera.aspect); document.body.classList.toggle('calm', rest.on);
-  if (started && !told && intro === 0 && Math.hypot(car.pos.x - FIRE.x, car.pos.z - FIRE.z) < 26) { told = true; settings.say('Stop by the fire to rest a while.'); }
-  lights.glare = THREE.MathUtils.damp(lights.glare, rest.on ? 0.22 : !started || rig.mode === 'high' ? 1 : rig.mode === 'chase' ? 0.6 : 0.3, 4, dt); day.update(dt, started); sky.relight(dt); camp.update(); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
+  rest.update(dt, car, !started || input.throttle !== 0 || input.steer !== 0 || input.brake || wind.inStorm > 0.3, camera.aspect); document.body.classList.toggle('calm', rest.on); document.body.classList.toggle('film', rest.on && rest.film);
+  if (started && !told && intro === 0 && Math.hypot(car.pos.x - FIRE.x, car.pos.z - FIRE.z) < 26) { told = true; settings.say('Park between the stones by the camp for the best view.'); }
+  lights.glare = THREE.MathUtils.damp(lights.glare, rest.on ? 0.22 : !started || rig.mode === 'high' ? 1 : rig.mode === 'chase' ? 0.6 : 0.3, 4, dt); day.update(dt, started); sky.relight(dt); camp.update(dt, started && !rest.on ? 1 - THREE.MathUtils.smoothstep(Math.hypot(car.pos.x - PARK.x, car.pos.z - PARK.z), 22, 34) : 0); wind.update(dt, car.pos); const shove = wind.inStorm * (0.35 + 0.35 * wind.gust); car.air.set(WIND.x * shove, 0, WIND.y * shove);
+  car.hold = started && Math.hypot(car.pos.x - PARK.x, car.pos.z - PARK.z) < 2.6;
   devils.update(dt, car.pos, wind.gust, car.air); car.update(dt, input); car.group.updateMatrixWorld(); lights.update(dt, day.dark, wind.inStorm, input.brake || (input.throttle !== 0 && Math.sign(input.throttle) !== Math.sign(car.speed) && Math.abs(car.speed) > 1.2), car.group);
   weeds.update(dt, car.pos, car.vel, wind.gust); birds.update(dt, car.pos, car.speed, wind.gust, day.dark); night.update(dt, look()); crabs.update(dt, car.pos, car.speed); dolphins.update(dt, car.pos, splash);
   tracks.update(car.pos, car.wheels); spray.update(dt, car.wheels, car.forward, input.throttle, car.speed, camera, car.group, pipe.rt.height);
@@ -128,9 +128,10 @@ function step(dt: number) {
   audio.update(dt, car, input.throttle, input.brake, wind.gust, wind.inStorm, birds, look(), day.dark, rest.k);
   map.update(dt, car.pos.x, car.pos.z, Math.atan2(car.forward.x, car.forward.z), look());
   tools.lit(lights.on); num.textContent = String(Math.round(Math.abs(car.speed) * 3.6)); if (clock_.textContent !== day.label) clock_.textContent = day.label, map.dim(day.dark);
-  if (started) intro = intro < 0.001 ? 0 : THREE.MathUtils.damp(intro, 0, 2.2, dt); else { swing += dt; facing = THREE.MathUtils.damp(facing, scenic(), 1.1, dt); }
+  if (started) intro = intro < 0.001 ? 0 : THREE.MathUtils.damp(intro, 0, 2.2, dt); else { swing += dt; if (shown) arrive = Math.max(0, arrive - dt / 3.4); facing = THREE.MathUtils.damp(facing, scenic(), 1.1, dt); }
   shared.uShow.value.lerpColors(SOFT_DAY, SOFT_NIGHT, day.dark).multiplyScalar(intro * (0.3 + 0.7 * Math.min(1, Math.max(0, day.hour - 16) / 2)));
-  cam.yaw = THREE.MathUtils.lerp(view.yaw, facing + (still ? 0 : 0.05 * Math.sin(swing * 0.2)), intro); cam.pitch = THREE.MathUtils.lerp(view.pitch, 0.075, intro); cam.dist = THREE.MathUtils.lerp(view.dist, 15.5, intro);
+  const glide = arrive * arrive * arrive;
+  cam.yaw = THREE.MathUtils.lerp(view.yaw, facing - 0.38 * glide + (still ? 0 : 0.05 * Math.sin(swing * 0.2)), intro); cam.pitch = THREE.MathUtils.lerp(view.pitch, 0.075 + 0.10 * glide, intro); cam.dist = THREE.MathUtils.lerp(view.dist, 15.5 + 17 * glide, intro);
   if (started && rig.mode !== 'high') {
     const fov = rig.place(dt, camera, car, tall); rig.finish(dt, camera, fov, rig.mode === 'bonnet' ? 0.15 : 0.6); rest.apply(camera, tall);
     sky.follow(ahead.copy(car.pos).addScaledVector(car.forward, 50), 110); renderer.info.reset(); pipe.render(scene, camera); return;
@@ -146,7 +147,9 @@ const lobby = new Lobby((h) => day.go(h), () => { wake(); begin(); }, car.spec.i
 await progress(0.92, 'Almost there');
 // Build every shader now, including the ones not on screen yet, so the first storm does not cause a hitch.
 const t0 = performance.now(); renderer.setRenderTarget(pipe.rt); renderer.compile(scene, camera); step(0);
-wind.mesh.visible = true; pipe.render(scene, camera); console.info(`first frame ${(performance.now() - t0).toFixed(0)} ms, total ${performance.now().toFixed(0)} ms (${mark.join(', ')})`);
+// Draw everything once, also what lies behind the camera, so that nothing has to be sent to the graphics card while the view opens.
+const culled: THREE.Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+wind.mesh.visible = true; pipe.render(scene, camera); for (const o of culled) o.frustumCulled = true; console.info(`first frame ${(performance.now() - t0).toFixed(0)} ms, total ${performance.now().toFixed(0)} ms (${mark.join(', ')})`);
 // When frames run long, first try a simpler picture, unless the player chose one; phones then give up some sharpness too.
 let hard = 0; const adapt = (ms: number) => { if (!started || ms > 250 || document.hidden) return; seen++; slow += ms; if (seen < 60) return; const slowly = slow / seen; seen = slow = 0; hard = slowly > 30 ? hard + 1 : 0; if (hard > 2) { hard = 0; settings.easier(); } else if (thumbs.active && slowly > 24 && sharp > 0.6) { sharp = Math.max(0.6, sharp * 0.84); resize(); } };
 renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); adapt(now - last); last = now; step(dt); frames++; clock += dt; if (clock > 0.5) { stats.textContent = `${Math.round(frames / clock)} fps · ${renderer.info.render.calls} draws`; frames = clock = 0; } });
@@ -154,6 +157,8 @@ function begin(now = false) {
   if (started) return; started = true; if (now) intro = 0; if (settings.opts.camera !== 'high') rig.switch(settings.opts.camera, camera); settings.shut(); lobby.leave(now);
   if (!now) setTimeout(() => settings.say(thumbs.active ? 'Slide your left thumb to steer. Gas and brake are on the right.' : 'Drive with W A S D. Press H to see all controls.', 6000), 1800);
 }
-await progress(1, 'Ready'); lobby.ready();
+// The graphics card still has pictures and shaders to take in; open only once frames come steadily, or after two seconds.
+await new Promise<void>((go) => { let last = 0, good = 0; const end = setTimeout(go, 2000), f = (t: number) => { good = last && t - last < 40 ? good + 1 : 0; last = t; if (good > 5) { clearTimeout(end); go(); } else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+await progress(1, 'Ready'); await new Promise((go) => setTimeout(go, still ? 0 : 650)); shown = true; lobby.ready();
 addEventListener('keydown', (e) => { if (/^(Enter|Space|Arrow.*|Key[WASD])$/.test(e.code)) begin(); });
 Object.assign(window, { G: { view, renderer, scene, camera, shared, step, pipe, car, keys, wind, birds, day, lights, rig, settings, rest, night, sky, weeds, crabs, dolphins, devils, audio, thumbs, input, begin } });

@@ -63,6 +63,6 @@ export class Lobby {
   private car(id: string) { const c = carById(id); this.title!.textContent = c.name; this.about!.textContent = c.about; }
   /** The title sits in a pool of deeper sky colour, a different one for each time of day. */
   private tint() { this.root.style.setProperty('--sky', this.hour < 12 ? '#54465f' : this.hour < 17 ? '#3c5b73' : this.hour < 20 ? '#6b3436' : '#0c1220'); this.root.classList.toggle('pool', this.hour > 17); }
-  ready() { this.root.classList.add('ready'); this.go.focus({ preventScroll: true }); }
-  leave(now: boolean) { document.body.classList.remove('intro'); this.root.classList.add('gone'); this.go.blur(); setTimeout(() => this.root.remove(), now || still ? 0 : 900); }
+  ready() { document.getElementById('dock')!.inert = false; this.root.classList.add('ready'); this.go.focus({ preventScroll: true }); }
+  leave(now: boolean) { document.getElementById('dock')!.inert = true; document.body.classList.remove('intro'); this.root.classList.add('gone'); this.go.blur(); setTimeout(() => this.root.remove(), now || still ? 0 : 900); }
 }

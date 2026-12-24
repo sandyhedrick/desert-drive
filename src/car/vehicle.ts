@@ -15,7 +15,7 @@ const clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp;
 
 export class Vehicle {
   group = new THREE.Group(); wheels: WheelState[] = [];
-  pos = new THREE.Vector3(); vel = new THREE.Vector3(); quat = new THREE.Quaternion(); speed = 0; /** push of the air on the body, m/s2 */ air = new THREE.Vector3(); forward = new THREE.Vector3(0, 0, 1);
+  pos = new THREE.Vector3(); vel = new THREE.Vector3(); quat = new THREE.Quaternion(); speed = 0; /** brakes on by themselves, in the parking place */ hold = false; private rest: { x: number; z: number } | null = null; /** push of the air on the body, m/s2 */ air = new THREE.Vector3(); forward = new THREE.Vector3(0, 0, 1);
   private world: RAPIER.World; private body!: RAPIER.RigidBody; private ctl!: RAPIER.DynamicRayCastVehicleController; spec!: CarSpec; private look!: Look;
   private acc = 0; private steer = 0; private throttle = 0; private rot = [0, 0, 0, 0]; private flipped = 0; private dug = [0, 0, 0, 0];
   private p0 = new THREE.Vector3(); private q0 = new THREE.Quaternion(); private susp = [0.3, 0.3, 0.3, 0.3];
@@ -87,13 +87,16 @@ export class Vehicle {
       c.setWheelFrictionSlip(i, hand ? grip * 0.5 : grip); c.setWheelSideFrictionStiffness(i, hand ? 0.35 : 0.85);
       c.setWheelSteering(i, front ? this.steer : 0);
       c.setWheelEngineForce(i, push * flood * (front ? S.frontDrive : 1 - S.frontDrive) * 0.5);
-      c.setWheelBrake(i, (braking ? 75 : inp.throttle === 0 ? 5 : 0) + (hand ? 95 : 0));
+      c.setWheelBrake(i, (braking ? 75 : inp.throttle === 0 ? (this.hold ? 60 : 5) : 0) + (hand ? 95 : 0));
       if (w.contact) { contacts++; bog += w.sink * 11400; } deepest = Math.max(deepest, w.water);
     }
     b.resetForces(true); b.resetTorques(true);
     // Soft sand and water both steal speed.
     let drag = bog + contacts * 24 * (1 - this.wheels[2].wet * 0.6) + 0.9 * abs; if (deepest > 0.05) drag += Math.min(deepest, 1.3) * (500 + 620 * abs);
     const h = Math.hypot(v.x, v.z); if (h > 0.05) b.addForce({ x: -v.x / h * drag * Math.min(h, 1) * 1.0 - v.x * drag * 0.12, y: 0, z: -v.z / h * drag * Math.min(h, 1) - v.z * drag * 0.12 }, true);
+    // In the parking place: settle where the driver lets go, and stay there even on a slope.
+    if (!this.hold || inp.throttle !== 0 || h > 1.5) this.rest = null; else if (!this.rest && h < 0.45) this.rest = { x: t.x, z: t.z };
+    if (this.hold && inp.throttle === 0) { const px = this.rest ? this.rest.x - t.x : 0, pz = this.rest ? this.rest.z - t.z : 0; b.addForce({ x: (px * 14 - v.x * 5) * S.mass, y: 0, z: (pz * 14 - v.z * 5) * S.mass }, true); }
     b.addForce({ x: this.air.x * S.mass, y: 0, z: this.air.z * S.mass }, true);
     if (deepest > 0.8) { const k = Math.min(1, deepest - 0.8); b.addForce({ x: 0, y: 9000 * k - v.y * 1500 * k, z: -9000 * k }, true); }
     // The edges of the map push back gently.

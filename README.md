@@ -46,7 +46,7 @@ On a phone or tablet: left thumb steers, pedals on the right, drag to look, pinc
 
 Uses [three.js](https://github.com/mrdoob/three.js) (MIT) and [Rapier](https://github.com/dimforge/rapier) (Apache-2.0).
 [folio-2025](https://github.com/brunosimon/folio-2025) (MIT) was read as a reference for vehicle setup; no code or assets were copied.
-The first car is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates and maker's marks removed, simplified and compressed. Keep this credit, and the one in the game, wherever the game is shared.
+The Patrol is [Nissan Patrol Y60](https://sketchfab.com/3d-models/nissan-patrol-y60-2443ad8459e144edb02b063510b1a6be) by [シRuletăシ](https://sketchfab.com/romanian_guy_0069), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: repainted, dust added, number plates and maker's marks removed, simplified and compressed. Keep this credit, and the one in the game, wherever the game is shared.
 
 The other cars, both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): [Mersedes-Benz G63 AMG](https://sketchfab.com/3d-models/mersedes-benz-g63-amg-e5e2a1d2238048a1a494b3df983c16bb) by [Black Snow](https://sketchfab.com/BlackSnow02) and [Tesla Cybertruck](https://sketchfab.com/3d-models/tesla-cybertruck-587a0833e60f465090145b139f6c1bfc) by [Sketcher](https://sketchfab.com/jnanbr07). Changes: recoloured, number plates removed, simplified and compressed.
 Everything else, geometry and textures, is generated in code.

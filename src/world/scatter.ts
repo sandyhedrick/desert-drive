@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { fbm, noise2, rng } from './noise';
 import { shared } from './shared';
 import { shoreZ } from './surf';
-import { CAMP } from './camp';
+import { CAMP, PARK } from './camp';
 import { groundAt, groundNormal } from './terrain';
 
 export interface RockBody { x: number; y: number; z: number; r: number; yaw: number; variant: number; scale: THREE.Vector3 }
@@ -148,8 +148,8 @@ export function buildScatter(): Scatter {
     }
   };
 
-  /** Nothing grows or lies where the camp stands. */
-  const cleared = <T extends { m: THREE.Matrix4 }>(l: T[]) => l.filter((it) => Math.hypot(it.m.elements[12] - CAMP.x, it.m.elements[14] - CAMP.z) > CAMP.r);
+  /** Nothing grows or lies where the camp stands, */
+  const cleared = <T extends { m: THREE.Matrix4 }>(l: T[]) => l.filter((it) => Math.hypot(it.m.elements[12] - CAMP.x, it.m.elements[14] - CAMP.z) > CAMP.r && Math.hypot(it.m.elements[12] - PARK.x, it.m.elements[14] - PARK.z) > 3.8 && !(Math.abs(it.m.elements[12] - 69) < 4.6 && it.m.elements[14] > 4 && it.m.elements[14] < 24)); // and the film view stays clear
   const rockGeos = [1, 2, 3, 4, 5].map((s) => rockGeometry(s, 22)), pebGeos = [6, 7, 8].map((s) => rockGeometry(s, 3));
   const big: { v: number; m: THREE.Matrix4; c: THREE.Color }[] = [], small: typeof big = [];
   const addRock = (x: number, z: number, size: number) => {

@@ -4,16 +4,21 @@ import { CLOSE } from './ui';
 
 export type Quality = 'low' | 'medium' | 'high';
 export interface Options { car: string; quality: Quality; camera: View; music: boolean; sound: boolean }
+/** Goes up when the first car changes, so that everyone meets the new one once. */
+const LINEUP = 2;
 const KEY = 'desert-drive-settings', LEVELS: Quality[] = ['low', 'medium', 'high'];
 
 const HINT: Record<Quality, string> = { low: 'Runs on older laptops and phones. Softer picture, thinner grass, simpler shadows.', medium: 'A good balance for most devices.', high: 'The full picture, for a gaming laptop or desktop.' };
+
+/** The car picked last time, if any. */
+export const savedCar = () => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { car?: string; lineup?: number }; return s.lineup === LINEUP ? s.car ?? '' : ''; } catch { return ''; } };
 
 /** The settings panel. Choices are remembered in this browser. */
 export class Settings {
   opts: Options; /** true once the player has picked a quality */ chosen = false; private box = document.createElement('dialog'); private sheets: HTMLDialogElement[] = []; private note = document.createElement('div'); private timer = 0;
   constructor(phone: boolean, muted: boolean, private changed: (o: Options, what: keyof Options) => void) {
     this.opts = { car: CARS[0].id, quality: phone ? 'medium' : 'high', camera: 'high', music: true, sound: !muted };
-    try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>; if (LEVELS.includes(s.quality!)) { this.opts.quality = s.quality!; this.chosen = true; } if (VIEWS.includes(s.camera!)) this.opts.camera = s.camera!; this.opts.car = carById(s.car ?? '').id; if (typeof s.music === 'boolean') this.opts.music = s.music; } catch { /* private browsing, or a damaged entry */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Options>; if (LEVELS.includes(s.quality!)) { this.opts.quality = s.quality!; this.chosen = true; } if (VIEWS.includes(s.camera!)) this.opts.camera = s.camera!; this.opts.car = carById(savedCar()).id; if (typeof s.music === 'boolean') this.opts.music = s.music; } catch { /* private browsing, or a damaged entry */ }
     const group = (name: string, title: string, list: [string, string][], hint = '') => `<fieldset><legend>${title}</legend><div class="row">${list.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}"><span>${t}</span></label>`).join('')}</div>${hint}</fieldset>`, yes: [string, string][] = [['1', 'On'], ['0', 'Off']];
     this.box.id = 'set'; this.box.className = 'panel'; this.box.setAttribute('aria-label', 'Settings');
     this.box.innerHTML = `<header><h2>Settings</h2>${CLOSE}</header>${CARS.length > 1 ? group('car', 'Car', CARS.map((c) => [c.id, c.short])) : ''}${group('quality', 'Picture quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], '<p id="hint"></p>')}${group('camera', 'Camera', [['high', 'Above'], ['chase', 'Chase'], ['bonnet', 'Bonnet']])}${group('music', 'Music', yes)}${group('sound', 'All sound', yes)}<p class="credit">Car ${CARS.length > 1 ? 'models' : 'model'}: ${CARS.map((c) => c.credit).join('. ')}</p>`;
@@ -37,7 +42,7 @@ export class Settings {
   /** Change something, remember it and tell the game. */
   put(o: Partial<Options>) {
     for (const k of Object.keys(o) as (keyof Options)[]) if (this.opts[k] !== o[k]) { Object.assign(this.opts, { [k]: o[k] }); this.changed(this.opts, k); }
-    try { const { car, quality, camera, music } = this.opts; localStorage.setItem(KEY, JSON.stringify(this.chosen ? { car, quality, camera, music } : { car, camera, music })); } catch { /* private browsing */ } this.show();
+    try { const { car, quality, camera, music } = this.opts; localStorage.setItem(KEY, JSON.stringify({ lineup: LINEUP, car, camera, music, ...(this.chosen && { quality }) })); } catch { /* private browsing */ } this.show();
   }
   /** One step down when the device struggles, unless the player has picked a quality. */
   easier() { const i = LEVELS.indexOf(this.opts.quality); if (this.chosen || i < 1) return; this.put({ quality: LEVELS[i - 1] }); this.say(`Picture quality set to ${LEVELS[i - 1]} for smoother driving. You can change it in Settings.`); }
